@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Student journeys · VCE AI Tutor</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="prototype.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site">
+    <div class="site-inner">
+      <a class="brand" href="#dashboard"><span class="brand-mark" aria-hidden="true">ƒ</span> VCE AI Tutor</a>
+      <nav aria-label="Student navigation">
+        <a href="#subjects">Practice</a>
+        <a href="#submissions">My submissions</a>
+      </nav>
+      <button class="menu-button" type="button" aria-haspopup="dialog" aria-controls="student-menu">Menu</button>
+      <span class="prototype">Synthetic prototype</span>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer>WP03 discovery · Original synthetic questions and simulated results</footer>
+  <dialog id="student-menu" aria-labelledby="menu-title">
+    <div class="stack">
+      <h2 id="menu-title">Student menu</h2>
+      <nav class="stack tight" aria-label="Mobile student navigation">
+        <a href="#dashboard" autofocus>Dashboard</a>
+        <a href="#subjects">Practice</a>
+        <a href="#submissions">My submissions</a>
+      </nav>
+      <button type="button" data-close-menu>Close menu</button>
+    </div>
+  </dialog>
+  <dialog id="confirmation" aria-labelledby="dialog-title"></dialog>
+  <div id="announcer" class="sr-only" role="status"></div>
+</body>
+</html>
