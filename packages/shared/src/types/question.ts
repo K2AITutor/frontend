@@ -1,3 +1,21 @@
+export type AnswerDomainBound = { value: number; inclusive: boolean };
+
+export type AuthoredPrecision =
+  | { mode: "exact" }
+  | { mode: "absoluteTolerance"; tolerance: number }
+  | { mode: "decimalPlaces"; places: number; rounding: "halfAwayFromZero" };
+
+export type AnswerMetadata = {
+  version: 1;
+  variables: string[];
+  domain?: Record<string, { lower?: AnswerDomainBound; upper?: AnswerDomainBound; exclude?: number[] }>;
+} & (
+  | { kind: "equation" | "interval" }
+  | { kind: "set_list"; tolerance?: number }
+  | { kind: "expression"; precision?: AuthoredPrecision }
+  | { kind: "antiderivative"; arbitraryConstant: { symbol: string; required: boolean } }
+);
+
 export type QuestionDraftDTO = {
   id: number;
   subjectCode?: string | null;
@@ -5,6 +23,7 @@ export type QuestionDraftDTO = {
   skillCode?: string | null;
   prompt: string;
   questionText?: string | null;
+  answerMetadata?: AnswerMetadata | null;
   answerType?: string | null;
   marks?: number | null;
   status: "DRAFT" | "REVIEW" | "ACTIVE" | "ARCHIVED";
@@ -23,6 +42,7 @@ export type CreateQuestionDraftPayload = {
   subtopicCode?: string;
   prompt: string;
   questionText?: string;
+  answerMetadata?: AnswerMetadata | null;
   answerType?: string;
   marks?: number;
   correctAnswer?: string;

@@ -1,9 +1,12 @@
+import type { AnswerMetadata } from "./question";
+
 export type TopicDTO = {
   id: number;
   name: string;
 };
 
 export type PracticeQuestionDTO = {
+    answerMetadata?: AnswerMetadata | null;
   id: number;
   topic: string;
   question: string;
@@ -16,6 +19,7 @@ export type PracticeSubmitResponseDTO = {
 };
 
 export type PracticeQuestion = {
+    answerMetadata?: AnswerMetadata | null;
   id: number | string;
   prompt: string;
   questionText?: string;

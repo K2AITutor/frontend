@@ -1,5 +1,6 @@
 "use client";
 
+import { AnswerMetadataFields, allowsAnswerMetadata, authoredMetadata, metadataForm } from "@/components/authoring/AnswerMetadataFields";
 import { useState } from "react";
 import { FileQuestion, Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -55,6 +56,8 @@ type QuestionForm = {
   difficultyLevel: string;
   examStyleType: string;
   answerType: string;
+  metadata: ReturnType<typeof metadataForm>;
+  hadMetadata: boolean;
   marks: number;
   correctAnswer: string;
   solutionSteps: string;
@@ -78,6 +81,8 @@ const EMPTY_FORM: QuestionForm = {
   difficultyLevel: "",
   examStyleType: "",
   answerType: "EXPRESSION",
+  metadata: metadataForm(),
+  hadMetadata: false,
   marks: 1,
   correctAnswer: "",
   solutionSteps: "",
@@ -184,6 +189,8 @@ export default function AdminContentQuestionsPage() {
         difficultyLevel: detail.difficultyLevel ?? "",
         examStyleType: detail.examStyleType ?? "",
         answerType: detail.answerType ?? "EXPRESSION",
+        metadata: metadataForm(detail.answerMetadata),
+        hadMetadata: Boolean(detail.answerMetadata),
         marks: detail.marks ?? 1,
         correctAnswer: detail.correctAnswer ?? "",
         solutionSteps: jsonToLines(detail.solutionSteps),
@@ -212,6 +219,14 @@ export default function AdminContentQuestionsPage() {
     }
     if (!form.subjectCode || !form.topicCode || !form.skillCode || !form.questionText) return;
 
+    let answerMetadata;
+    try {
+      answerMetadata = authoredMetadata(form.metadata, form.answerType);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Invalid answer metadata");
+      return;
+    }
+
     const payload = {
       subjectCode: form.subjectCode,
       topicCode: form.topicCode,
@@ -222,6 +237,7 @@ export default function AdminContentQuestionsPage() {
       difficultyLevel: form.difficultyLevel || undefined,
       examStyleType: form.examStyleType || undefined,
       answerType: form.answerType,
+      answerMetadata: answerMetadata ?? (form.hadMetadata ? null : undefined),
       marks: form.marks,
       correctAnswer: form.correctAnswer,
       solutionSteps: form.solutionSteps,
@@ -479,6 +495,13 @@ export default function AdminContentQuestionsPage() {
                   allowEmpty={false}
                 />
               </div>
+              {allowsAnswerMetadata(form.answerType) && (
+                <AnswerMetadataFields
+                  answerType={form.answerType}
+                  value={form.metadata}
+                  onChange={(metadata) => setForm({ ...form, metadata })}
+                />
+              )}
               <div className="space-y-2">
                 <label className="text-sm font-medium">Marks</label>
                 <Input

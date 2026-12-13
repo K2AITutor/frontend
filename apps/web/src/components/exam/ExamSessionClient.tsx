@@ -1,8 +1,10 @@
 "use client";
 
+import type { AnswerMetadata } from "@aitutor/shared";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { IntervalUnionFields } from "@/components/marking/IntervalUnionFields";
 import QuestionCard from "@/components/practice/QuestionCard";
 import MathpixMarkdown from "@/components/practice/MathpixMarkdown";
 import { Button } from "@/components/dashboard/ui/button";
@@ -10,14 +12,15 @@ import { submitExamAnswer } from "@/lib/apiClient";
 import { saveExamReview } from "@/lib/examAttemptStore";
 import {
   classifyAnswerInputKind,
+  isCollectionKind,
   normalizeAnswerInput,
   type AnswerInputKind,
   type NormalizedAnswerInput,
 } from "@/lib/mathAnswerInput";
 
 type MarkingResult = {
-  correct?: boolean;
-  isCorrect?: boolean;
+  correct?: boolean | null;
+  isCorrect?: boolean | null;
   markingConfidence?: MarkingConfidenceStatus | null;
   correctAnswer?: string | null;
   score?: number | null;
@@ -104,6 +107,7 @@ type ExamQuestionLike = {
   questionText: string;
   questionType?: string | null;
   answerType?: string;
+  answerMetadata?: AnswerMetadata | null;
   marks?: number;
   skillCode?: string | null;
   topicCode?: string | null;
@@ -143,6 +147,11 @@ const ANSWER_INPUT_COPY: Record<AnswerInputKind, AnswerInputCopy> = {
     placeholder: "Type naturally, e.g. 3/2, sqrt(2), pi/4",
     helper: "Type your answer naturally. Exact values such as fractions, square roots, and pi are accepted.",
     examples: ["3/2", "sqrt(2)", "pi/4"],
+  },
+  equation: {
+    placeholder: "Enter both sides of the equation",
+    helper: "Use an equals sign and match the variable case in the question.",
+    examples: ["y=2x+1", "2x+1=y"],
   },
   expression: {
     placeholder: "Type naturally, e.g. 2x cos(x) - x^2 sin(x)",
@@ -827,16 +836,25 @@ export default function ExamSessionClient(props: {
 
   const isFlagged = Boolean(question && flagged[String(question.id)]);
   const answerType = isMultipleChoice ? "MULTIPLE_CHOICE" : String(question?.answerType ?? "").toUpperCase();
-  const answerKind = classifyAnswerInputKind(answerType);
+  const answerMetadata = isMultipleChoice ? null : question?.answerMetadata;
+  const answerKind = classifyAnswerInputKind(answerType, answerMetadata);
   const needsWorkingInput =
     question?.isMarkable === false ||
     answerKind === "working";
   const compactAnswerInput = !needsWorkingInput;
-  const answerInputCopy = ANSWER_INPUT_COPY[answerKind];
+  const typedCollection = isCollectionKind(answerMetadata?.kind);
+  const intervalVariable = answerMetadata?.kind === "interval" ? answerMetadata.variables[0] : "x";
+  const answerInputCopy = answerMetadata?.kind === "interval"
+    ? {
+        placeholder: "Enter an interval or union, e.g. (−∞,−3] ∪ (2,∞)",
+        helper: "Use [ or ] to include an endpoint and ( or ) to exclude it. Separate intervals with ∪.",
+        examples: ["[0,1)", "(−∞,−3] ∪ (2,∞)", ...(intervalVariable ? [`${intervalVariable} ≤ 2`] : [])],
+      }
+    : ANSWER_INPUT_COPY[answerKind];
   const answerPlaceholder = answerInputCopy.placeholder;
   const interpretedAnswer = useMemo(
-    () => normalizeAnswerInput(answer, answerType),
-    [answer, answerType]
+    () => normalizeAnswerInput(answer, answerType, answerMetadata),
+    [answer, answerType, answerMetadata]
   );
   const renderedInterpretedAnswer = useMemo(
     () => calculatorTextToLatex(interpretedAnswer.displayAnswer),
@@ -948,7 +966,8 @@ export default function ExamSessionClient(props: {
 
     if (answerKind === "interval") {
       return [
-        { label: "x", value: "x", ariaLabel: "Insert x" },
+        ...(intervalVariable ? [{ label: intervalVariable, value: intervalVariable, ariaLabel: `Insert ${intervalVariable}` }] : []),
+        ...(typedCollection ? [{ label: "∪", value: " ∪ ", ariaLabel: "Insert union" }] : []),
         { label: "<=", value: "<=", ariaLabel: "Insert less than or equal" },
         { label: ">=", value: ">=", ariaLabel: "Insert greater than or equal" },
         { label: "<", value: "<", ariaLabel: "Insert less than" },
@@ -982,7 +1001,7 @@ export default function ExamSessionClient(props: {
     }
 
     return expressionShortcuts;
-  }, [answerKind, needsWorkingInput, multipleChoiceOptions]);
+  }, [answerKind, intervalVariable, typedCollection, needsWorkingInput, multipleChoiceOptions]);
 
   const insertAnswerToken = (shortcut: AnswerShortcut) => {
     const el = answerInputRef.current;
@@ -1163,7 +1182,9 @@ export default function ExamSessionClient(props: {
         examKey,
         questionId,
         questionNumber,
-        correct: result.correct ?? result.isCorrect ?? false,
+        correct: result.correct === null ? null : (result.correct ?? result.isCorrect ?? false),
+        answerMetadata: result.input?.answerMetadata,
+        parsedKind: result.input?.parsedKind,
         score: result.score,
         maxScore: result.maxScore ?? marks,
         errorTags: result.errorTags ?? [],
@@ -1478,7 +1499,10 @@ export default function ExamSessionClient(props: {
                   />
                 )}
 
-                {!needsWorkingInput &&
+                {!needsWorkingInput && answerMetadata?.kind === "interval" && (
+                  <IntervalUnionFields answer={answer} onChange={setAnswer} />
+                )}
+                {!needsWorkingInput && !typedCollection &&
                   (answerKind === "coordinate" || answerKind === "interval" || answerKind === "set_list") && (
                     <StructuredAnswerBuilder
                       answerKind={answerKind}
@@ -1542,7 +1566,9 @@ export default function ExamSessionClient(props: {
                               : "We read your answer as"}
                         </div>
                         <div className="mt-2 rounded-lg border border-slate-700/80 bg-slate-950/50 px-4 py-3 text-slate-100">
-                          {renderedInterpretedAnswer ? (
+                          {typedCollection ? (
+                            <span className="whitespace-pre-wrap break-words">{interpretedAnswer.displayAnswer}</span>
+                          ) : renderedInterpretedAnswer ? (
                             <MathpixMarkdown value={`\\(${renderedInterpretedAnswer}\\)`} />
                           ) : (
                             <span className="text-sm text-muted-foreground">No interpretable answer yet.</span>
@@ -1561,7 +1587,7 @@ export default function ExamSessionClient(props: {
                         </div>
                       )}
 
-                      {interpretedAnswer.canMarkSafely && (
+                      {!typedCollection && interpretedAnswer.canMarkSafely && (
                         <div className="text-xs font-medium text-emerald-300">
                           Expression recognized.
                         </div>

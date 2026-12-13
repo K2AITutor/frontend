@@ -24,12 +24,124 @@ const sandbox = {
 sandbox.exports = sandbox.module.exports;
 vm.runInNewContext(compiled.outputText, sandbox, { filename: sourcePath });
 
-const { normalizeAnswerInput } = sandbox.module.exports;
+const { classifyAnswerInputKind, normalizeAnswerInput } = sandbox.module.exports;
 if (typeof normalizeAnswerInput !== "function") {
   throw new Error("normalizeAnswerInput export was not found.");
 }
 
+const equationMetadata = { version: 1, kind: "equation", variables: ["X"] };
+
+const intervalMetadata = { version: 1, kind: "interval", variables: ["T"] };
+const setMetadata = { version: 1, kind: "set_list", variables: ["T"], tolerance: 0.5 };
+
+const antiderivative = {
+  version: 1, kind: "antiderivative", variables: ["E"], arbitraryConstant: { symbol: "C", required: true },
+};
+const numericPrecision = {
+  version: 1, kind: "expression", variables: [],
+  precision: { mode: "decimalPlaces", places: 3, rounding: "halfAwayFromZero" },
+};
+
 const cases = [
+  {
+    raw: "  (2,∞) ∪ (−∞,−3]  ",
+    answerType: "INTERVAL",
+    answerMetadata: intervalMetadata,
+    inputKind: "interval",
+    normalizedAnswer: "(2,∞) ∪ (−∞,−3]",
+    canMarkSafely: true,
+  },
+  {
+    raw: "T > 2 or T ≤ -3",
+    answerType: "EXPRESSION",
+    answerMetadata: intervalMetadata,
+    normalizedAnswer: "T > 2 or T ≤ -3",
+    canMarkSafely: true,
+  },
+  {
+    raw: "T=7/3, T=−5/2",
+    answerType: "EXPRESSION",
+    answerMetadata: setMetadata,
+    inputKind: "set_list",
+    normalizedAnswer: "T=7/3, T=−5/2",
+    canMarkSafely: true,
+  },
+  {
+    raw: "ℝ∖(-3,2]",
+    answerType: "INTERVAL",
+    answerMetadata: intervalMetadata,
+    normalizedAnswer: "ℝ∖(-3,2]",
+    canMarkSafely: true,
+  },
+  {
+    raw: " ln|E|+C ",
+    answerType: "EXPRESSION",
+    answerMetadata: antiderivative,
+    inputKind: "expression",
+    normalizedAnswer: "ln(abs(E))+C",
+    parsedKind: "expression",
+    canMarkSafely: true,
+  },
+  {
+    raw: "E^2/2+C=1",
+    answerType: "EXPRESSION",
+    answerMetadata: antiderivative,
+    normalizedAnswer: "E^2/2+C=1",
+    parsedKind: "equation",
+    canMarkSafely: false,
+    expectedWarning: "ANSWER_KIND_MISMATCH",
+  },
+  {
+    raw: " 1.250 ",
+    answerType: "NUMERIC",
+    answerMetadata: numericPrecision,
+    inputKind: "numeric",
+    normalizedAnswer: "1.250",
+    parsedKind: "expression",
+    canMarkSafely: true,
+  },
+  {
+    raw: "1.25=1.250",
+    answerType: "NUMERIC",
+    answerMetadata: numericPrecision,
+    normalizedAnswer: "1.25=1.250",
+    parsedKind: "equation",
+    canMarkSafely: false,
+    expectedWarning: "ANSWER_KIND_MISMATCH",
+  },
+  {
+    raw: " 2×X−2＝0 ",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "2*X-2=0",
+    parsedKind: "equation",
+    canMarkSafely: true,
+  },
+  {
+    raw: "x=1",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "x=1",
+    parsedKind: "equation",
+    canMarkSafely: true,
+  },
+  {
+    raw: "X-1",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "X-1",
+    parsedKind: "expression",
+    canMarkSafely: false,
+    expectedWarning: "ANSWER_KIND_MISMATCH",
+  },
+  {
+    raw: "(X=1)",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "(X=1)",
+    canMarkSafely: false,
+    expectedWarning: "EQUATION_SYNTAX",
+  },
   {
     raw: "2x",
     answerType: "EXPRESSION",
@@ -234,13 +346,27 @@ const cases = [
 ];
 
 for (const testCase of cases) {
-  const result = normalizeAnswerInput(testCase.raw, testCase.answerType);
+  if (testCase.inputKind) {
+    const kind = classifyAnswerInputKind(testCase.answerType, testCase.answerMetadata);
+    if (kind !== testCase.inputKind) {
+      throw new Error(`${testCase.raw}: expected input kind ${testCase.inputKind}, got ${kind}`);
+    }
+  }
+
+  const result = normalizeAnswerInput(testCase.raw, testCase.answerType, testCase.answerMetadata);
   const warnings = result.warnings.map((warning) => warning.code);
+  if (result.rawAnswer !== testCase.raw || result.answerMetadata !== testCase.answerMetadata) {
+    throw new Error(`${testCase.raw}: original answer or authored metadata was altered`);
+  }
 
   if (testCase.normalizedAnswer !== undefined && result.normalizedAnswer !== testCase.normalizedAnswer) {
     throw new Error(
       `${testCase.raw}: expected normalizedAnswer ${testCase.normalizedAnswer}, got ${result.normalizedAnswer}`,
     );
+  }
+
+  if (testCase.parsedKind && result.parsedKind !== testCase.parsedKind) {
+    throw new Error(`${testCase.raw}: expected ${testCase.parsedKind}, got ${result.parsedKind}`);
   }
 
   if (result.canMarkSafely !== testCase.canMarkSafely) {

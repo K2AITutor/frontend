@@ -149,6 +149,7 @@ export function SubmissionsListClient() {
         header: SortHeader("Score"),
         cell: (info) => {
           const { score } = info.row.original;
+          if (score.awarded === null) return <span className="text-sm text-muted-foreground">Pending</span>;
           return (
             <span className={`text-sm font-semibold tabular-nums ${scoreClasses(score.percent, score.awarded)}`}>
               {score.awarded}/{score.max}

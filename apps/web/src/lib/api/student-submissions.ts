@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/apiClient";
 import type { SubmissionFull } from "@/lib/types/marking";
 
-export type StudentSubmissionResponse = SubmissionFull & {
+export type StudentSubmissionResponse = Omit<SubmissionFull, "aiMarking"> & {
+  aiMarking: Omit<SubmissionFull["aiMarking"], "finalScore"> & { finalScore: number | null };
   humanReviewPending: boolean;
   /** Student-facing tutoring feedback (aiExplanation); null when none. */
   feedback?: string | null;
@@ -35,7 +36,7 @@ export type SubmissionStatus =
   | "escalated";
 
 export interface SubmissionScore {
-  awarded: number; // attempt.score ?? 0
+  awarded: number | null;
   max: number; // attempt.maxScore ?? question.marks ?? 1
   percent: number | null; // max>0 ? round(awarded/max*100) : null
 }
