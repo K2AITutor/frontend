@@ -16,6 +16,18 @@ const stateLabels: Record<Result["parts"][number]["state"], string> = {
   awaiting_assessment: "Awaiting assessment",
 };
 
+const dispositionLabels: Record<NonNullable<Result["parts"][number]["attemptDisposition"]>, string> = {
+  attempted: "Attempted",
+  not_attempted: "Not attempted",
+  wholly_withdrawn: "Wholly withdrawn",
+  undetermined: "Undetermined",
+};
+
+const criterionReasonLabels = new Map([
+  ["exact_lobes_unproved", "The working needs to establish the exact area of each lobe."],
+  ["wrong_final", "The submitted final answer is incorrect."],
+]);
+
 const reasonLabels: Record<string, string> = {
   conflicting_working: "The working contains conflicting approaches or values.",
   conflicting_classification: "The classifications shown in the working conflict.",
@@ -118,7 +130,11 @@ export function PilotResult({ initial }: { initial: Result }) {
         {message && <p role="status">{message}</p>}
       </section>
       {result.parts.map((part, index) => {
-        const { evidence } = part;
+        const { evidence, attemptDisposition } = part;
+        const criterionFeedback = part.ledger.flatMap(row => {
+          const explanation = criterionReasonLabels.get(row.reason);
+          return row.outcome === "not_earned" && explanation ? [{ ...row, explanation }] : [];
+        });
         const blocks = [
           ...evidence.working.map((block, i) => ({ ...block, title: `Working ${i + 1}${block.state === "withdrawn" ? " · withdrawn" : ""}` })),
           ...(evidence.final ? [{ ...evidence.final, title: "Final answer" }] : []),
@@ -130,6 +146,12 @@ export function PilotResult({ initial }: { initial: Result }) {
             <p className="font-medium">{stateLabels[part.state]}</p>
             {part.finalizedScore !== null ? <p>{part.finalizedScore} of {part.maxMarks} marks</p> : <p>{part.maxMarks} marks available</p>}
             {(part.state === "pending" || part.state === "unsupported") && <p>{confirmedCredit(part.confirmedMarks)}</p>}
+            {attemptDisposition !== null && (
+              <dl className="flex flex-wrap gap-x-2">
+                <dt className="font-medium">Attempt disposition</dt>
+                <dd>{dispositionLabels[attemptDisposition]}</dd>
+              </dl>
+            )}
             {part.reviewReasons.map(({ reason, evidence }, reasonIndex) => (
               <div key={reasonIndex} className="rounded-md bg-muted/40 p-3">
                 <p>{reasonLabel(reason)}</p>
@@ -145,6 +167,19 @@ export function PilotResult({ initial }: { initial: Result }) {
                   ))}
                 </ul>
               </details>
+            )}
+            {criterionFeedback.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="font-medium">Criterion feedback</h3>
+                <ul className="space-y-2">
+                  {criterionFeedback.map(({ criterionId, creditId, explanation, evidence }) => (
+                    <li key={criterionId}>
+                      <p><span className="font-medium">Credit {creditId}.</span> {explanation}</p>
+                      <EvidenceLinks evidence={evidence} result={result} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             {blocks.map(block => (
               <div id={`part-${index}-evidence-${block.id}`} key={block.id} tabIndex={-1}

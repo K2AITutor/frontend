@@ -52,6 +52,7 @@ export type Result = {
     evidence: Evidence;
     maxMarks: number;
     state: "scored" | "withdrawn" | "pending" | "unsupported" | "no_attempt" | "no_genuine_attempt" | "blank" | "awaiting_assessment";
+    attemptDisposition: "attempted" | "not_attempted" | "wholly_withdrawn" | "undetermined" | null;
     confirmedMarks: number | null;
     finalizedScore: number | null;
     reviewReasons: { reason: string; evidence: EvidenceRef[] }[];
@@ -59,6 +60,7 @@ export type Result = {
       criterionId: string;
       creditId: string;
       outcome: "earned" | "not_earned" | "pending_review";
+      reason: string;
       evidence: EvidenceRef[];
     }[];
   }[];
