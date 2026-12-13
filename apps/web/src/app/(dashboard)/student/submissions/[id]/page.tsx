@@ -1,7 +1,5 @@
 "use client";
 
-import { isCollectionKind } from "@/lib/mathAnswerInput";
-
 import {
   ArrowLeft,
   Loader2,
@@ -181,10 +179,10 @@ export default function StudentSubmissionPage({
   // Student-facing visibility gates: hide teacher/pipeline internals and any
   // section that has no real data to show.
   const hasFeedback = !!feedback && feedback.trim().length > 0;
-  const typedCollection = isCollectionKind(getPath(inputArtifact, "answerMetadata.kind"));
-  const exactCollectionText = getPath(inputArtifact, "rawAnswer");
-  const rawAnswer = typedCollection && typeof exactCollectionText === "string"
-    ? exactCollectionText
+  const answerMetadata = getPath(inputArtifact, "answerMetadata");
+  const exactRawText = getPath(inputArtifact, "rawAnswer");
+  const rawAnswer = answerMetadata && typeof exactRawText === "string"
+    ? exactRawText
     : firstText(data.rawAnswer, studentAnswer.rawAnswer, getPath(artifact, "rawAnswer"), getPath(inputArtifact, "rawAnswer"), studentAnswer.text);
   const interpretedAnswer = firstText(
     data.interpretedAnswer,
