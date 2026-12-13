@@ -13,6 +13,7 @@ import {
 } from '@/lib/apiClient';
 import { PracticeQuestion } from '@/types/question';
 import { TopicGroup } from '@/types/topic';
+import { IntervalUnionFields } from '@/components/marking/IntervalUnionFields';
 import { HybridMarkingBadge } from '@/components/marking/HybridMarkingBadge';
 import { ConfidenceMeter } from '@/components/marking/ConfidenceMeter';
 import { ErrorTagPicker } from '@/components/marking/ErrorTagPicker';
@@ -1251,12 +1252,18 @@ export default function PracticeClient({
                                     data-testid="practice-answer"
                                     value={userAnswer}
                                     onChange={(e) => setUserAnswer(e.target.value)}
-                                    placeholder={currentQuestion.answerMetadata?.kind === 'equation'
-                                        ? 'Enter both sides of the equation'
-                                        : 'Enter your answer'}
+                                    placeholder={
+                                        currentQuestion.answerMetadata?.kind === 'equation' ? 'Enter both sides of the equation' :
+                                        currentQuestion.answerMetadata?.kind === 'interval' ? 'Enter an interval or union, e.g. (−∞,−3] ∪ (2,∞)' :
+                                        currentQuestion.answerMetadata?.kind === 'set_list' ? 'Enter values separated by commas, e.g. {−1, 2}' :
+                                        'Enter your answer'
+                                    }
                                     disabled={hasResolvedCurrent}
                                     className="w-full rounded-lg border border-border bg-background px-4 py-4 text-lg text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring disabled:cursor-not-allowed disabled:opacity-70"
                                 />
+                                {currentQuestion.answerMetadata?.kind === 'interval' && (
+                                    <IntervalUnionFields answer={userAnswer} onChange={setUserAnswer} disabled={hasResolvedCurrent} />
+                                )}
                             </div>
 
                             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">

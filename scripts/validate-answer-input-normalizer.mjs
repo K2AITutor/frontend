@@ -31,7 +31,38 @@ if (typeof normalizeAnswerInput !== "function") {
 
 const equationMetadata = { version: 1, kind: "equation", variables: ["X"] };
 
+const intervalMetadata = { version: 1, kind: "interval", variables: ["T"] };
+const setMetadata = { version: 1, kind: "set_list", variables: ["T"], tolerance: 0.5 };
+
 const cases = [
+  {
+    raw: "  (2,∞) ∪ (−∞,−3]  ",
+    answerType: "INTERVAL",
+    answerMetadata: intervalMetadata,
+    normalizedAnswer: "(2,∞) ∪ (−∞,−3]",
+    canMarkSafely: true,
+  },
+  {
+    raw: "T > 2 or T ≤ -3",
+    answerType: "EXPRESSION",
+    answerMetadata: intervalMetadata,
+    normalizedAnswer: "T > 2 or T ≤ -3",
+    canMarkSafely: true,
+  },
+  {
+    raw: "T=7/3, T=−5/2",
+    answerType: "EXPRESSION",
+    answerMetadata: setMetadata,
+    normalizedAnswer: "T=7/3, T=−5/2",
+    canMarkSafely: true,
+  },
+  {
+    raw: "ℝ∖(-3,2]",
+    answerType: "INTERVAL",
+    answerMetadata: intervalMetadata,
+    normalizedAnswer: "ℝ∖(-3,2]",
+    canMarkSafely: true,
+  },
   {
     raw: " 2×X−2＝0 ",
     answerType: "EXPRESSION",
@@ -271,6 +302,9 @@ const cases = [
 for (const testCase of cases) {
   const result = normalizeAnswerInput(testCase.raw, testCase.answerType, testCase.answerMetadata);
   const warnings = result.warnings.map((warning) => warning.code);
+  if (result.rawAnswer !== testCase.raw || result.answerMetadata !== testCase.answerMetadata) {
+    throw new Error(`${testCase.raw}: original answer or authored metadata was altered`);
+  }
 
   if (testCase.normalizedAnswer !== undefined && result.normalizedAnswer !== testCase.normalizedAnswer) {
     throw new Error(
