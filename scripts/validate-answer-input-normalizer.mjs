@@ -31,7 +31,49 @@ if (typeof normalizeAnswerInput !== "function") {
 
 const equationMetadata = { version: 1, kind: "equation", variables: ["X"] };
 
+const antiderivative = {
+  version: 1, kind: "antiderivative", variables: ["E"], arbitraryConstant: { symbol: "C", required: true },
+};
+const numericPrecision = {
+  version: 1, kind: "expression", variables: [],
+  precision: { mode: "decimalPlaces", places: 3, rounding: "halfAwayFromZero" },
+};
+
 const cases = [
+  {
+    raw: " ln|E|+C ",
+    answerType: "EXPRESSION",
+    answerMetadata: antiderivative,
+    normalizedAnswer: "ln(abs(E))+C",
+    parsedKind: "expression",
+    canMarkSafely: true,
+  },
+  {
+    raw: "E^2/2+C=1",
+    answerType: "EXPRESSION",
+    answerMetadata: antiderivative,
+    normalizedAnswer: "E^2/2+C=1",
+    parsedKind: "equation",
+    canMarkSafely: false,
+    expectedWarning: "ANSWER_KIND_MISMATCH",
+  },
+  {
+    raw: " 1.250 ",
+    answerType: "NUMERIC",
+    answerMetadata: numericPrecision,
+    normalizedAnswer: "1.250",
+    parsedKind: "expression",
+    canMarkSafely: true,
+  },
+  {
+    raw: "1.25=1.250",
+    answerType: "NUMERIC",
+    answerMetadata: numericPrecision,
+    normalizedAnswer: "1.25=1.250",
+    parsedKind: "equation",
+    canMarkSafely: false,
+    expectedWarning: "ANSWER_KIND_MISMATCH",
+  },
   {
     raw: " 2×X−2＝0 ",
     answerType: "EXPRESSION",
