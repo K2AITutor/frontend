@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "review/wp05-t01-equation-metadata": false
+    }
+  },
   "framework": "nextjs",
   "installCommand": "npm install",
   "buildCommand": "npm run build --workspace=@aitutor/web",

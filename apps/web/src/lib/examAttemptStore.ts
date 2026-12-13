@@ -53,6 +53,7 @@ export function loadExamReview(examKey: string, userId: string, reviewId: string
 export function summarizeAttempts(attempts: AttemptRecord[]) {
   const total = attempts.length;
   const correct = attempts.filter((a) => a.correct).length;
+  const pending = attempts.filter((a) => a.correct === null).length;
   const score = attempts.reduce(
     (s, a) => s + (a.score ?? (a.correct ? (a.maxScore ?? 1) : 0)),
     0
@@ -63,6 +64,7 @@ export function summarizeAttempts(attempts: AttemptRecord[]) {
   const byTag: Record<string, number> = {};
 
   for (const a of attempts) {
+    if (a.correct === null) continue;
     for (const t of a.errorTags ?? []) {
       byTag[t] = (byTag[t] ?? 0) + 1;
     }
@@ -90,5 +92,5 @@ export function summarizeAttempts(attempts: AttemptRecord[]) {
     .sort((a, b) => b.count - a.count)
     .slice(0, 12);
 
-  return { total, correct, score, maxScore, weakSkills, commonTags };
+  return { total, correct, pending, score, maxScore, weakSkills, commonTags };
 }

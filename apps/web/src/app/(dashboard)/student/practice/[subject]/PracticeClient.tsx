@@ -24,6 +24,7 @@ type TopicStatus = 'Not started' | 'Early signal' | 'Weak' | 'Monitor' | 'Medium
 
 type SubmissionResult = {
     correct?: boolean | null;
+    markingConfidence?: 'safe_auto_marked' | 'auto_marked_with_warning' | 'manual_review_required' | 'invalid_syntax';
     score?: number | null;
     maxScore?: number | null;
     feedback?: string;
@@ -576,7 +577,7 @@ export default function PracticeClient({
                 feedback:
                     result?.explanation ||
                     result?.workedSolution ||
-                    'Your answer has been marked.',
+                    (result?.correct === null ? 'Your answer was saved and has no mark yet.' : 'Your answer has been marked.'),
                 explanation: result?.explanation ?? null,
                 workedSolution: result?.workedSolution ?? result?.explanation ?? null,
                 modelAnswer:
@@ -1250,7 +1251,9 @@ export default function PracticeClient({
                                     data-testid="practice-answer"
                                     value={userAnswer}
                                     onChange={(e) => setUserAnswer(e.target.value)}
-                                    placeholder="Enter your answer"
+                                    placeholder={currentQuestion.answerMetadata?.kind === 'equation'
+                                        ? 'Enter both sides of the equation'
+                                        : 'Enter your answer'}
                                     disabled={hasResolvedCurrent}
                                     className="w-full rounded-lg border border-border bg-background px-4 py-4 text-lg text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring disabled:cursor-not-allowed disabled:opacity-70"
                                 />
@@ -1307,7 +1310,7 @@ export default function PracticeClient({
                                     {submissionResult && (
                                         <div data-testid="practice-feedback" className="rounded-lg border border-border bg-muted/50 p-5">
                                             <div
-                                                className={`text-2xl font-bold ${submissionResult.wasSkipped
+                                                className={`text-2xl font-bold ${(submissionResult.wasSkipped || submissionResult.correct === null)
                                                         ? 'text-sky-700 dark:text-sky-300'
                                                         : submissionResult.correct
                                                             ? 'text-emerald-600 dark:text-emerald-400'
@@ -1316,7 +1319,9 @@ export default function PracticeClient({
                                             >
                                                 {submissionResult.wasSkipped
                                                     ? 'Skipped'
-                                                    : submissionResult.correct
+                                                    : submissionResult.correct === null
+                                                        ? submissionResult.markingConfidence === 'invalid_syntax' ? 'Check answer format' : 'Pending'
+                                                        : submissionResult.correct
                                                         ? 'Correct'
                                                         : 'Incorrect'}
                                             </div>
@@ -1324,7 +1329,7 @@ export default function PracticeClient({
                                             <div className="mt-2 text-lg text-muted-foreground">
                                                 Marks:{' '}
                                                 <span className="font-semibold text-foreground">
-                                                    {submissionResult.score ?? 0}
+                                                    {submissionResult.correct === null ? 'Pending' : (submissionResult.score ?? 0)}
                                                 </span>
                                                 <span className="text-muted-foreground"> / {submissionResult.maxScore ?? 1}</span>
                                             </div>

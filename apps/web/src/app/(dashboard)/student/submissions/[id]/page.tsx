@@ -165,7 +165,7 @@ export default function StudentSubmissionPage({
     label: submission.status,
     classes: "border-transparent bg-slate-500 text-white",
   };
-  const scorePct = question.maxScore ? Math.round((aiMarking.finalScore / question.maxScore) * 100) : null;
+  const scorePct = question.maxScore && aiMarking.finalScore !== null ? Math.round((aiMarking.finalScore / question.maxScore) * 100) : null;
   const isCorrect = scorePct !== null && scorePct >= 100;
   const isPartial = scorePct !== null && scorePct > 0 && scorePct < 100;
   const scoreText = isCorrect ? "text-emerald-600" : isPartial ? "text-amber-600" : "text-red-600";
@@ -314,8 +314,14 @@ export default function StudentSubmissionPage({
         <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-50 px-5 py-4 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
           <Clock className="h-5 w-5 shrink-0 text-amber-500" />
           <span>
-            <strong className="font-semibold">Awaiting teacher review.</strong>{" "}
-            The score shown is a preliminary AI result and may change after review.
+            {aiMarking.finalScore === null ? (
+              <strong className="font-semibold">No confirmed mark yet.</strong>
+            ) : (
+              <>
+                <strong className="font-semibold">Awaiting teacher review.</strong>{" "}
+                The score shown is a preliminary AI result and may change after review.
+              </>
+            )}
           </span>
         </div>
       )}
@@ -468,7 +474,7 @@ export default function StudentSubmissionPage({
                 <ArtifactRow label="Policy version" value={artifact.policyVersion ?? rawArtifact.policyVersion} />
                 <ArtifactRow label="Rubric key" value={artifact.rubricKey ?? rubric.id} />
                 <ArtifactRow label="Confidence" value={artifact.confidence ?? aiMarking.finalConfidence} />
-                <ArtifactRow label="Score" value={`${aiMarking.finalScore} / ${question.maxScore}`} />
+                <ArtifactRow label="Score" value={aiMarking.finalScore === null ? "Pending" : `${aiMarking.finalScore} / ${question.maxScore}`} />
                 <ArtifactRow label="Safe to mark" value={diagnostics.safeToMark ?? inputArtifact.safeToMark} />
               </dl>
             </div>

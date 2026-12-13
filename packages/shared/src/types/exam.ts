@@ -1,3 +1,5 @@
+import type { AnswerMetadata } from "./question";
+
 export type CropBoxRel = [number, number, number, number];
 
 export type ExamQuestionAsset = {
@@ -35,6 +37,7 @@ export type ExamQuestionDTO = {
   questionNumber: string;
   marks: number;
   answerType: string;
+  answerMetadata?: AnswerMetadata | null;
   prompt: string;
   questionText?: string | null;
   skillCode?: string | null;
@@ -61,6 +64,7 @@ export type SubmitAnswerResponse = {
   errorTags?: string[];
   skillGaps?: string[];
   diagnostics?: Record<string, unknown>;
+  markingConfidence?: "safe_auto_marked" | "auto_marked_with_warning" | "manual_review_required" | "invalid_syntax";
   topicProgress?: TopicProgressRow | null;
 };
 
@@ -69,7 +73,9 @@ export type AttemptRecord = {
   questionId: number | string;
   questionNumber?: string | null;
   marks?: number | null;
-  correct: boolean;
+  correct: boolean | null;
+  answerMetadata?: AnswerMetadata;
+  parsedKind?: AnswerMetadata["kind"];
   score?: number | null;
   maxScore?: number | null;
   errorTags?: string[];

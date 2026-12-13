@@ -1,3 +1,4 @@
+import type { AnswerMetadata } from "@aitutor/shared";
 import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/apiClient";
 
 // Review info recorded by the contributor during dataset QA (markingMeta.datasetQa).
@@ -22,6 +23,7 @@ export interface AdminQuestionDetail {
   difficultyLevel: string | null;
   examStyleType: string | null;
   answerType: string;
+  answerMetadata?: AnswerMetadata | null;
   marks: number;
   isMarkable: boolean;
   correctAnswer: string | null;
@@ -51,6 +53,7 @@ export interface CreateQuestionDto {
   difficultyLevel?: string;
   examStyleType?: string;
   answerType?: string;
+  answerMetadata?: AnswerMetadata | null;
   marks?: number;
   isMarkable?: boolean;
   correctAnswer?: string;
