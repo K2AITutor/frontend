@@ -2,8 +2,9 @@ export type AnswerDomainBound = { value: number; inclusive: boolean };
 
 export type AnswerMetadata = {
   version: 1;
-  kind: "equation" | "expression";
+  kind: "equation" | "expression" | "interval" | "set_list";
   variables: string[];
+  tolerance?: number;
   domain?: Record<string, { lower?: AnswerDomainBound; upper?: AnswerDomainBound; exclude?: number[] }>;
 };
 

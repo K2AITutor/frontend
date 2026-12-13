@@ -1,6 +1,6 @@
 "use client";
 
-import { AnswerMetadataFields, authoredMetadata, metadataForm } from "@/components/authoring/AnswerMetadataFields";
+import { AnswerMetadataFields, allowsAnswerMetadata, authoredMetadata, metadataForm } from "@/components/authoring/AnswerMetadataFields";
 import { useState } from "react";
 import { FileQuestion, Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -221,7 +221,7 @@ export default function AdminContentQuestionsPage() {
 
     let answerMetadata;
     try {
-      answerMetadata = form.answerType === "EXPRESSION" ? authoredMetadata(form.metadata) : undefined;
+      answerMetadata = authoredMetadata(form.metadata, form.answerType);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Invalid answer metadata");
       return;
@@ -495,8 +495,9 @@ export default function AdminContentQuestionsPage() {
                   allowEmpty={false}
                 />
               </div>
-              {form.answerType === "EXPRESSION" && (
+              {allowsAnswerMetadata(form.answerType) && (
                 <AnswerMetadataFields
+                  answerType={form.answerType}
                   value={form.metadata}
                   onChange={(metadata) => setForm({ ...form, metadata })}
                 />

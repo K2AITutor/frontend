@@ -43,6 +43,10 @@ export function classifyAnswerInputKind(answerType?: string | null): AnswerInput
   return "expression";
 }
 
+export function isCollectionKind(kind: unknown): kind is "interval" | "set_list" {
+  return kind === "interval" || kind === "set_list";
+}
+
 function hasBalancedDelimiters(value: string) {
   const stack: string[] = [];
   const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
@@ -354,6 +358,26 @@ export function normalizeAnswerInput(
 ): NormalizedAnswerInput {
   const raw = String(rawAnswer ?? "");
   const warnings: AnswerInputWarning[] = [];
+  if (answerMetadata && isCollectionKind(answerMetadata.kind)) {
+    const answer = raw.trim();
+    if (!answer) {
+      warnings.push({
+        code: "EMPTY_NORMALIZED_ANSWER",
+        severity: "blocking",
+        message: "Enter an answer before submitting.",
+      });
+    }
+    return {
+      rawAnswer: raw,
+      answerMetadata,
+      normalizedAnswer: answer,
+      displayAnswer: answer,
+      warnings,
+      isAmbiguous: !answer,
+      canMarkSafely: Boolean(answer),
+      normalizerVersion: ANSWER_INPUT_NORMALIZER_VERSION,
+    };
+  }
   const answerKind = answerMetadata?.kind ?? classifyAnswerInputKind(answerType);
   const typedAnswer = answerKind === "working" ? raw.trim() : answerKind === "multiple_choice" ? raw.trim().toUpperCase() : normalizeText(raw);
   const normalizedAnswer =

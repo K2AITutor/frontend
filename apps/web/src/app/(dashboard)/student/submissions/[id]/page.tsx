@@ -1,5 +1,7 @@
 "use client";
 
+import { isCollectionKind } from "@/lib/mathAnswerInput";
+
 import {
   ArrowLeft,
   Loader2,
@@ -179,13 +181,11 @@ export default function StudentSubmissionPage({
   // Student-facing visibility gates: hide teacher/pipeline internals and any
   // section that has no real data to show.
   const hasFeedback = !!feedback && feedback.trim().length > 0;
-  const rawAnswer = firstText(
-    data.rawAnswer,
-    studentAnswer.rawAnswer,
-    getPath(artifact, "rawAnswer"),
-    getPath(inputArtifact, "rawAnswer"),
-    studentAnswer.text,
-  );
+  const typedCollection = isCollectionKind(getPath(inputArtifact, "answerMetadata.kind"));
+  const exactCollectionText = getPath(inputArtifact, "rawAnswer");
+  const rawAnswer = typedCollection && typeof exactCollectionText === "string"
+    ? exactCollectionText
+    : firstText(data.rawAnswer, studentAnswer.rawAnswer, getPath(artifact, "rawAnswer"), getPath(inputArtifact, "rawAnswer"), studentAnswer.text);
   const interpretedAnswer = firstText(
     data.interpretedAnswer,
     data.normalizedAnswer,
@@ -375,7 +375,7 @@ export default function StudentSubmissionPage({
             <p className="text-sm italic text-muted-foreground">No answer recorded.</p>
           )}
 
-          {interpretedAnswer && interpretedAnswer !== rawAnswer && (
+          {interpretedAnswer && interpretedAnswer !== rawAnswer?.trim() && (
             <div className="mt-4">
               <div className="mb-2 text-sm font-medium text-foreground">Interpreted answer</div>
               {mathDisplay(interpretedAnswer)}

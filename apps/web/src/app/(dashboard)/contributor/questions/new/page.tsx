@@ -1,6 +1,6 @@
 "use client";
 
-import { AnswerMetadataFields, authoredMetadata, metadataForm } from "@/components/authoring/AnswerMetadataFields";
+import { AnswerMetadataFields, allowsAnswerMetadata, authoredMetadata, metadataForm } from "@/components/authoring/AnswerMetadataFields";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePageTitle } from "@/lib/usePageTitle";
@@ -52,9 +52,7 @@ export default function NewContributorQuestionPage() {
                 prompt: form.prompt,
                 questionText: form.prompt,
                 answerType: form.answerType,
-                answerMetadata: form.answerType.trim().toUpperCase() === "EXPRESSION"
-                    ? authoredMetadata(form.answerMetadata)
-                    : undefined,
+                answerMetadata: authoredMetadata(form.answerMetadata, form.answerType),
                 marks: Number(form.marks),
                 correctAnswer: form.correctAnswer,
                 sourceBook: form.sourceBook,
@@ -139,8 +137,9 @@ export default function NewContributorQuestionPage() {
                                 />
                             </div>
 
-                            {form.answerType.trim().toUpperCase() === "EXPRESSION" && (
+                            {allowsAnswerMetadata(form.answerType) && (
                                 <AnswerMetadataFields
+                                    answerType={form.answerType}
                                     value={form.answerMetadata}
                                     onChange={(metadata) => update("answerMetadata", metadata)}
                                 />
