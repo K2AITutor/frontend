@@ -1,12 +1,20 @@
 export type AnswerDomainBound = { value: number; inclusive: boolean };
 
+export type AuthoredPrecision =
+  | { mode: "exact" }
+  | { mode: "absoluteTolerance"; tolerance: number }
+  | { mode: "decimalPlaces"; places: number; rounding: "halfAwayFromZero" };
+
 export type AnswerMetadata = {
   version: 1;
-  kind: "equation" | "expression" | "interval" | "set_list";
   variables: string[];
-  tolerance?: number;
   domain?: Record<string, { lower?: AnswerDomainBound; upper?: AnswerDomainBound; exclude?: number[] }>;
-};
+} & (
+  | { kind: "equation" | "interval" }
+  | { kind: "set_list"; tolerance?: number }
+  | { kind: "expression"; precision?: AuthoredPrecision }
+  | { kind: "antiderivative"; arbitraryConstant: { symbol: string; required: boolean } }
+);
 
 export type QuestionDraftDTO = {
   id: number;

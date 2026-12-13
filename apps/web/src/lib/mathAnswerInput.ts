@@ -25,11 +25,18 @@ export type NormalizedAnswerInput = {
 
 export type AnswerInputKind = "numeric" | "equation" | "expression" | "interval" | "coordinate" | "set_list" | "multiple_choice" | "working";
 
-const FUNCTION_NAMES = ["sin", "cos", "tan", "log", "ln", "sqrt"];
+const FUNCTION_NAMES = ["sin", "cos", "tan", "log", "ln", "sqrt", "abs"];
 const NAMED_CONSTANTS = ["pi", "e"];
 const KNOWN_WORDS = [...FUNCTION_NAMES, ...NAMED_CONSTANTS, "infinity", "inf"];
 
-export function classifyAnswerInputKind(answerType?: string | null): AnswerInputKind {
+export function classifyAnswerInputKind(
+  answerType?: string | null,
+  answerMetadata?: AnswerMetadata | null
+): AnswerInputKind {
+  if (isCollectionKind(answerMetadata?.kind)) return answerMetadata.kind;
+  if (answerMetadata?.kind === "equation") return "equation";
+  if (answerMetadata?.kind === "antiderivative") return "expression";
+  if (answerMetadata?.kind === "expression") return answerMetadata.precision ? "numeric" : "expression";
   const upperAnswerType = String(answerType ?? "").toUpperCase();
   if (upperAnswerType.includes("MULTIPLE_CHOICE") || upperAnswerType.includes("MCQ")) return "multiple_choice";
   if (["WORKING", "PROOF", "GRAPH", "EXPLANATION", "TEXT", "MANUAL"].some((type) => upperAnswerType.includes(type))) {
@@ -378,12 +385,17 @@ export function normalizeAnswerInput(
       normalizerVersion: ANSWER_INPUT_NORMALIZER_VERSION,
     };
   }
-  const answerKind = answerMetadata?.kind ?? classifyAnswerInputKind(answerType);
-  const typedAnswer = answerKind === "working" ? raw.trim() : answerKind === "multiple_choice" ? raw.trim().toUpperCase() : normalizeText(raw);
-  const normalizedAnswer =
-    answerKind === "working" || answerKind === "multiple_choice" ? typedAnswer : insertSafeImplicitMultiplication(typedAnswer);
+  const antiderivative = answerMetadata?.kind === "antiderivative";
+  const hasPrecision = answerMetadata?.kind === "expression" && answerMetadata.precision !== undefined;
+  const answerKind = classifyAnswerInputKind(answerType, answerMetadata);
+  const source = antiderivative
+    ? raw.replace(/\\?(ln|log)\s*\|([^|]+)\|/gi, "$1(abs($2))").replace(/\|([^|]+)\|/g, "abs($1)")
+    : raw;
+  const typedAnswer = answerKind === "working" ? raw.trim() : answerKind === "multiple_choice" ? raw.trim().toUpperCase() : normalizeText(source);
+  const normalizedAnswer = answerKind === "working" || answerKind === "multiple_choice"
+    ? typedAnswer : insertSafeImplicitMultiplication(typedAnswer);
 
-  const parsedKind = (answerKind === "expression" || answerKind === "equation") && typedAnswer
+  const parsedKind = (answerKind === "expression" || answerKind === "equation" || hasPrecision) && typedAnswer
     ? normalizedAnswer.includes("=") ? "equation" : "expression"
     : undefined;
 
@@ -393,7 +405,7 @@ export function normalizeAnswerInput(
       warnings.push({ code: "EQUATION_SYNTAX", severity: "blocking", message: "Enter one equation with an expression on each side." });
     }
   }
-  const expectedKind = answerMetadata?.kind ?? (answerKind === "equation" ? "equation" : undefined);
+  const expectedKind = hasPrecision || answerMetadata?.kind === "antiderivative" ? "expression" : answerMetadata?.kind ?? (answerKind === "equation" ? "equation" : undefined);
   if (expectedKind && parsedKind && expectedKind !== parsedKind) {
     warnings.push({
       code: "ANSWER_KIND_MISMATCH",
