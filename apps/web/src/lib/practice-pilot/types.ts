@@ -1,0 +1,65 @@
+export const pilotPath = "/student/practice/math-methods/pilot";
+
+export type PartKey = { questionId: string; partId: string };
+export type Block = { id: string; raw: string };
+export type Evidence = {
+  intent: "response" | "blank";
+  working: (Block & { state: "active" | "withdrawn" })[];
+  final: Block | null;
+  withdrawnFinals: Block[];
+};
+
+type AssignedPart = { pin: PartKey; maxMarks: number; stimulus: string; prompt: string };
+export type Choice = { id: string; title: string; maxMarks: number };
+export type Receipt = { submissionId: string; receiptId: string; acceptedAt: string };
+export type Session = {
+  id: string;
+  draftRevision: number;
+  assignment: { id: string; title: string; parts: AssignedPart[] };
+  receipt: Receipt | null;
+};
+
+export type Aggregate = {
+  state: "complete" | "incomplete";
+  maxMarks: number;
+  confirmedMarks: number | null;
+  finalizedScore: number | null;
+  missingCount: number;
+  pendingCount: number;
+};
+
+export type SavedResult = {
+  receipt: Receipt;
+  title: string;
+  aggregate: Aggregate;
+  resultRevision: number;
+};
+
+type EvidenceRef = {
+  pin: PartKey;
+  evidenceId: string;
+  field: "working" | "active_final" | "withdrawn_final";
+  startByte: number;
+  endByte: number;
+};
+
+export type Result = {
+  receipt: Receipt;
+  aggregate: Aggregate;
+  resultRevision: number;
+  parts: {
+    pin: PartKey;
+    evidence: Evidence;
+    maxMarks: number;
+    state: "scored" | "withdrawn" | "pending" | "unsupported" | "no_attempt" | "no_genuine_attempt" | "blank" | "awaiting_assessment";
+    confirmedMarks: number | null;
+    finalizedScore: number | null;
+    reviewReasons: { reason: string; evidence: EvidenceRef[] }[];
+    ledger: {
+      criterionId: string;
+      creditId: string;
+      outcome: "earned" | "not_earned" | "pending_review";
+      evidence: EvidenceRef[];
+    }[];
+  }[];
+};
