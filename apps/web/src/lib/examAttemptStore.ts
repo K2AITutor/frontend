@@ -29,6 +29,27 @@ export function clearExamAttempts(examKey: string) {
   localStorage.removeItem(key(examKey));
 }
 
+function reviewKey(examKey: string, userId: string, reviewId: string) {
+  return `exam_review:${userId}:${examKey}:${reviewId}`;
+}
+
+export function saveExamReview(examKey: string, userId: string, attempts: AttemptRecord[]) {
+  const reviewId = crypto.randomUUID();
+  sessionStorage.setItem(reviewKey(examKey, userId, reviewId), JSON.stringify(attempts));
+  return reviewId;
+}
+
+export function loadExamReview(examKey: string, userId: string, reviewId: string): AttemptRecord[] | null {
+  try {
+    const raw = sessionStorage.getItem(reviewKey(examKey, userId, reviewId));
+    if (!raw) return null;
+    const attempts: unknown = JSON.parse(raw);
+    return Array.isArray(attempts) ? attempts : null;
+  } catch {
+    return null;
+  }
+}
+
 export function summarizeAttempts(attempts: AttemptRecord[]) {
   const total = attempts.length;
   const correct = attempts.filter((a) => a.correct).length;

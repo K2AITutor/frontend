@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { loadExamAttempts, summarizeAttempts } from "@/lib/examAttemptStore";
+import { useSession } from "next-auth/react";
+import { loadExamAttempts, loadExamReview, summarizeAttempts, type AttemptRecord } from "@/lib/examAttemptStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/dashboard/ui/card";
 import { Button } from "@/components/dashboard/ui/button";
 
@@ -11,8 +12,48 @@ export default function Exam1ReviewPage() {
     const params = useSearchParams();
     const examKey = params.get("examKey") || "VCE_MM_EXAM1_2025";
 
-    const attempts = useMemo(() => loadExamAttempts(examKey), [examKey]);
-    const summary = useMemo(() => summarizeAttempts(attempts), [attempts]);
+    const reviewId = params.get("reviewId");
+    const { data: session, status } = useSession();
+    const userId = (session?.user as { id?: string } | undefined)?.id;
+    const [review, setReview] = useState<{
+        examKey: string;
+        reviewId: string | null;
+        userId: string | undefined;
+        attempts: AttemptRecord[] | null;
+    } | null>(null);
+
+    useEffect(() => {
+        if (status === "loading") return;
+
+        const attempts = reviewId
+            ? (userId ? loadExamReview(examKey, userId, reviewId) : null)
+            : loadExamAttempts(examKey);
+        setReview({
+            examKey,
+            reviewId,
+            userId,
+            attempts: attempts && (reviewId || attempts.length) ? attempts : null,
+        });
+    }, [examKey, reviewId, status, userId]);
+
+    if (!review || review.examKey !== examKey || review.reviewId !== reviewId || review.userId !== userId) {
+        return <p className="p-6" role="status">Loading exam review…</p>;
+    }
+
+    const { attempts } = review;
+    if (!attempts) {
+        return (
+            <div className="space-y-3 p-6">
+                <h1 className="text-2xl font-bold tracking-tight">Post-Exam Review</h1>
+                <p>This review is unavailable in this tab. You can find your saved answers in My Submissions.</p>
+                <Button asChild>
+                    <Link href="/student/submissions">My Submissions</Link>
+                </Button>
+            </div>
+        );
+    }
+
+    const summary = summarizeAttempts(attempts);
 
     return (
         <div className="space-y-6 p-6">

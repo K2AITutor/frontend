@@ -7,6 +7,7 @@ import QuestionCard from "@/components/practice/QuestionCard";
 import MathpixMarkdown from "@/components/practice/MathpixMarkdown";
 import { Button } from "@/components/dashboard/ui/button";
 import { submitExamAnswer } from "@/lib/apiClient";
+import { saveExamReview } from "@/lib/examAttemptStore";
 import {
   classifyAnswerInputKind,
   normalizeAnswerInput,
@@ -743,6 +744,7 @@ export default function ExamSessionClient(props: {
   const [result, setResult] = useState<MarkingResult | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const [showDebug, setShowDebug] = useState(false);
 
@@ -1138,8 +1140,45 @@ export default function ExamSessionClient(props: {
   }, [attemptsByQid, questions]);
 
   const finishAndReview = () => {
-    const examPath = examKey.includes("_EXAM2_") ? "exam-2" : "exam-1";
-    router.push(`/student/practice/math-methods/${examPath}/review?examKey=${encodeURIComponent(examKey)}`);
+    if (isSubmitting) return;
+
+    const params = new URLSearchParams({ examKey });
+    if (isExam2) {
+      router.push(`/student/practice/math-methods/exam-2/review?${params}`);
+      return;
+    }
+
+    const userId = (session?.user as { id?: string } | undefined)?.id;
+    if (!userId) {
+      setReviewError("Sign in again to open your exam review.");
+      return;
+    }
+
+    const attempts = questions.flatMap(({ id, questionNumber, marks }) => {
+      const submissions = attemptsByQid[String(id)];
+      if (!submissions?.length) return [];
+
+      const { questionId, result, ts } = submissions[submissions.length - 1];
+      return [{
+        examKey,
+        questionId,
+        questionNumber,
+        correct: result.correct ?? result.isCorrect ?? false,
+        score: result.score,
+        maxScore: result.maxScore ?? marks,
+        errorTags: result.errorTags ?? [],
+        skillGaps: result.skillGaps ?? [],
+        submittedAt: new Date(ts).toISOString(),
+      }];
+    });
+
+    try {
+      params.set("reviewId", saveExamReview(examKey, userId, attempts));
+    } catch {
+      setReviewError("This tab could not save your review. Your submitted answers are in My Submissions.");
+      return;
+    }
+    router.push(`/student/practice/math-methods/exam-1/review?${params}`);
   };
 
   const answerPanelCopy = isExamMode
@@ -1569,6 +1608,7 @@ export default function ExamSessionClient(props: {
 
                 <Button
                   data-testid="exam-finish-review"
+                  disabled={isSubmitting}
                   variant="outline"
                   size="lg"
                   onClick={finishAndReview}
@@ -1577,6 +1617,8 @@ export default function ExamSessionClient(props: {
                   {answerPanelCopy.finish}
                 </Button>
               </div>
+
+              {reviewError && <p role="alert" className="text-sm text-red-600">{reviewError}</p>}
 
               {submitError && (
                 <div className="glass p-4 text-red-600 dark:text-red-300">

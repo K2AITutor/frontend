@@ -103,6 +103,7 @@ export default function Exam1SessionPage() {
   return (
     <div className="p-6">
       <ExamSessionClient
+        key={JSON.stringify([examKey, sessionMode, (session?.user as { id?: string } | undefined)?.id])}
         initialQuestions={questions as any}
         subject="math-methods"
         examKey={examKey}
