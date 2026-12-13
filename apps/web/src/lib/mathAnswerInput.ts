@@ -1,4 +1,6 @@
-export const ANSWER_INPUT_NORMALIZER_VERSION = "ANSWER_INPUT_NORMALIZER_V1";
+import type { AnswerMetadata } from "@aitutor/shared";
+
+export const ANSWER_INPUT_NORMALIZER_VERSION = "ANSWER_INPUT_NORMALIZER_V2";
 
 export type AnswerInputWarningSeverity = "info" | "warning" | "blocking";
 
@@ -11,6 +13,8 @@ export type AnswerInputWarning = {
 
 export type NormalizedAnswerInput = {
   rawAnswer: string;
+  answerMetadata?: AnswerMetadata;
+  parsedKind?: "equation" | "expression";
   normalizedAnswer: string;
   displayAnswer: string;
   warnings: AnswerInputWarning[];
@@ -19,7 +23,7 @@ export type NormalizedAnswerInput = {
   normalizerVersion: string;
 };
 
-export type AnswerInputKind = "numeric" | "expression" | "interval" | "coordinate" | "set_list" | "multiple_choice" | "working";
+export type AnswerInputKind = "numeric" | "equation" | "expression" | "interval" | "coordinate" | "set_list" | "multiple_choice" | "working";
 
 const FUNCTION_NAMES = ["sin", "cos", "tan", "log", "ln", "sqrt"];
 const NAMED_CONSTANTS = ["pi", "e"];
@@ -33,6 +37,7 @@ export function classifyAnswerInputKind(answerType?: string | null): AnswerInput
   }
   if (upperAnswerType.includes("INTERVAL") || upperAnswerType.includes("INEQUALITY")) return "interval";
   if (upperAnswerType.includes("COORDINATE") || upperAnswerType.includes("POINT")) return "coordinate";
+  if (upperAnswerType === "EQUATION") return "equation";
   if (upperAnswerType.includes("SET") || upperAnswerType.includes("LIST")) return "set_list";
   if (upperAnswerType.includes("NUMERIC") || upperAnswerType.includes("NUMBER")) return "numeric";
   return "expression";
@@ -67,8 +72,11 @@ function normalizeText(value: string) {
     .replace(/π/g, "pi")
     .replace(/√\s*\(/g, "sqrt(")
     .replace(/\*\*/g, "^")
+    .replace(/[–—]/g, "-")
+    .replace(/×|·/g, "*")
+    .replace(/＝/g, "=")
     .replace(/\s+/g, "")
-    .toLowerCase();
+    .replace(/(?:sqrt|sin|cos|tan|log|ln)(?=\()/gi, (name) => name.toLowerCase());
 }
 
 function insertSafeImplicitMultiplication(value: string) {
@@ -90,7 +98,7 @@ function insertSafeImplicitMultiplication(value: string) {
       continue;
     }
 
-    const fn = functionNames.find((name) => value.startsWith(name, index) && value[index + name.length] === "(");
+    const fn = functionNames.find((name) => value.slice(index, index + name.length).toLowerCase() === name && value[index + name.length] === "(");
     if (fn) {
       tokens.push({ text: fn, kind: "function" });
       index += fn.length;
@@ -341,14 +349,36 @@ function addAnswerTypeWarnings(
 
 export function normalizeAnswerInput(
   rawAnswer: string,
-  answerType?: string | null
+  answerType?: string | null,
+  answerMetadata?: AnswerMetadata | null
 ): NormalizedAnswerInput {
   const raw = String(rawAnswer ?? "");
   const warnings: AnswerInputWarning[] = [];
-  const answerKind = classifyAnswerInputKind(answerType);
+  const answerKind = answerMetadata?.kind ?? classifyAnswerInputKind(answerType);
   const typedAnswer = answerKind === "working" ? raw.trim() : answerKind === "multiple_choice" ? raw.trim().toUpperCase() : normalizeText(raw);
   const normalizedAnswer =
     answerKind === "working" || answerKind === "multiple_choice" ? typedAnswer : insertSafeImplicitMultiplication(typedAnswer);
+
+  const parsedKind = (answerKind === "expression" || answerKind === "equation") && typedAnswer
+    ? normalizedAnswer.includes("=") ? "equation" : "expression"
+    : undefined;
+
+  if (parsedKind === "equation") {
+    const sides = normalizedAnswer.split("=");
+    if (sides.length !== 2 || sides.some((side) => !side || /[<>!,]/.test(side) || !hasBalancedDelimiters(side))) {
+      warnings.push({ code: "EQUATION_SYNTAX", severity: "blocking", message: "Enter one equation with an expression on each side." });
+    }
+  }
+  const expectedKind = answerMetadata?.kind ?? (answerKind === "equation" ? "equation" : undefined);
+  if (expectedKind && parsedKind && expectedKind !== parsedKind) {
+    warnings.push({
+      code: "ANSWER_KIND_MISMATCH",
+      severity: "blocking",
+      message: expectedKind === "equation"
+        ? "Enter an equation with both sides."
+        : "Enter an expression without an equals sign.",
+    });
+  }
 
   if (!typedAnswer) {
     warnings.push({
@@ -437,6 +467,8 @@ export function normalizeAnswerInput(
 
   return {
     rawAnswer: raw,
+    ...(answerMetadata ? { answerMetadata } : {}),
+    ...(parsedKind ? { parsedKind } : {}),
     normalizedAnswer,
     displayAnswer: normalizedAnswer,
     warnings,

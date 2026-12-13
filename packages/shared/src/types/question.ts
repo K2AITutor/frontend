@@ -1,3 +1,12 @@
+export type AnswerDomainBound = { value: number; inclusive: boolean };
+
+export type AnswerMetadata = {
+  version: 1;
+  kind: "equation" | "expression";
+  variables: string[];
+  domain?: Record<string, { lower?: AnswerDomainBound; upper?: AnswerDomainBound; exclude?: number[] }>;
+};
+
 export type QuestionDraftDTO = {
   id: number;
   subjectCode?: string | null;
@@ -5,6 +14,7 @@ export type QuestionDraftDTO = {
   skillCode?: string | null;
   prompt: string;
   questionText?: string | null;
+  answerMetadata?: AnswerMetadata | null;
   answerType?: string | null;
   marks?: number | null;
   status: "DRAFT" | "REVIEW" | "ACTIVE" | "ARCHIVED";
@@ -23,6 +33,7 @@ export type CreateQuestionDraftPayload = {
   subtopicCode?: string;
   prompt: string;
   questionText?: string;
+  answerMetadata?: AnswerMetadata | null;
   answerType?: string;
   marks?: number;
   correctAnswer?: string;

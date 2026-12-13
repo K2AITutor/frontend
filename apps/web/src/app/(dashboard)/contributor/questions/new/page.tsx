@@ -1,5 +1,6 @@
 "use client";
 
+import { AnswerMetadataFields, authoredMetadata, metadataForm } from "@/components/authoring/AnswerMetadataFields";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePageTitle } from "@/lib/usePageTitle";
@@ -21,6 +22,7 @@ export default function NewContributorQuestionPage() {
         skillCode: "",
         prompt: "",
         answerType: "EXPRESSION",
+        answerMetadata: metadataForm(),
         marks: 1,
         correctAnswer: "",
         sourceBook: "VCAA / Cambridge",
@@ -50,6 +52,9 @@ export default function NewContributorQuestionPage() {
                 prompt: form.prompt,
                 questionText: form.prompt,
                 answerType: form.answerType,
+                answerMetadata: form.answerType.trim().toUpperCase() === "EXPRESSION"
+                    ? authoredMetadata(form.answerMetadata)
+                    : undefined,
                 marks: Number(form.marks),
                 correctAnswer: form.correctAnswer,
                 sourceBook: form.sourceBook,
@@ -134,6 +139,12 @@ export default function NewContributorQuestionPage() {
                                 />
                             </div>
 
+                            {form.answerType.trim().toUpperCase() === "EXPRESSION" && (
+                                <AnswerMetadataFields
+                                    value={form.answerMetadata}
+                                    onChange={(metadata) => update("answerMetadata", metadata)}
+                                />
+                            )}
                             <div className="space-y-2">
                                 <Label htmlFor="sourceBook">Source</Label>
                                 <Input
