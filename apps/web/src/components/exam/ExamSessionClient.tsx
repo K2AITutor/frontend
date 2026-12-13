@@ -835,7 +835,7 @@ export default function ExamSessionClient(props: {
   const isFlagged = Boolean(question && flagged[String(question.id)]);
   const answerType = isMultipleChoice ? "MULTIPLE_CHOICE" : String(question?.answerType ?? "").toUpperCase();
   const answerMetadata = isMultipleChoice ? null : question?.answerMetadata;
-  const answerKind = answerMetadata?.kind ?? classifyAnswerInputKind(answerType);
+  const answerKind = classifyAnswerInputKind(answerType, answerMetadata);
   const needsWorkingInput =
     question?.isMarkable === false ||
     answerKind === "working";

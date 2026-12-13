@@ -1,11 +1,19 @@
 export type AnswerDomainBound = { value: number; inclusive: boolean };
 
+export type AuthoredPrecision =
+  | { mode: "exact" }
+  | { mode: "absoluteTolerance"; tolerance: number }
+  | { mode: "decimalPlaces"; places: number; rounding: "halfAwayFromZero" };
+
 export type AnswerMetadata = {
   version: 1;
-  kind: "equation" | "expression";
   variables: string[];
   domain?: Record<string, { lower?: AnswerDomainBound; upper?: AnswerDomainBound; exclude?: number[] }>;
-};
+} & (
+  | { kind: "equation" }
+  | { kind: "expression"; precision?: AuthoredPrecision }
+  | { kind: "antiderivative"; arbitraryConstant: { symbol: string; required: boolean } }
+);
 
 export type QuestionDraftDTO = {
   id: number;
