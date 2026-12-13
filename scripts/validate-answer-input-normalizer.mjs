@@ -29,7 +29,42 @@ if (typeof normalizeAnswerInput !== "function") {
   throw new Error("normalizeAnswerInput export was not found.");
 }
 
+const equationMetadata = { version: 1, kind: "equation", variables: ["X"] };
+
 const cases = [
+  {
+    raw: " 2×X−2＝0 ",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "2*X-2=0",
+    parsedKind: "equation",
+    canMarkSafely: true,
+  },
+  {
+    raw: "x=1",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "x=1",
+    parsedKind: "equation",
+    canMarkSafely: true,
+  },
+  {
+    raw: "X-1",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "X-1",
+    parsedKind: "expression",
+    canMarkSafely: false,
+    expectedWarning: "ANSWER_KIND_MISMATCH",
+  },
+  {
+    raw: "(X=1)",
+    answerType: "EXPRESSION",
+    answerMetadata: equationMetadata,
+    normalizedAnswer: "(X=1)",
+    canMarkSafely: false,
+    expectedWarning: "EQUATION_SYNTAX",
+  },
   {
     raw: "2x",
     answerType: "EXPRESSION",
@@ -234,13 +269,17 @@ const cases = [
 ];
 
 for (const testCase of cases) {
-  const result = normalizeAnswerInput(testCase.raw, testCase.answerType);
+  const result = normalizeAnswerInput(testCase.raw, testCase.answerType, testCase.answerMetadata);
   const warnings = result.warnings.map((warning) => warning.code);
 
   if (testCase.normalizedAnswer !== undefined && result.normalizedAnswer !== testCase.normalizedAnswer) {
     throw new Error(
       `${testCase.raw}: expected normalizedAnswer ${testCase.normalizedAnswer}, got ${result.normalizedAnswer}`,
     );
+  }
+
+  if (testCase.parsedKind && result.parsedKind !== testCase.parsedKind) {
+    throw new Error(`${testCase.raw}: expected ${testCase.parsedKind}, got ${result.parsedKind}`);
   }
 
   if (result.canMarkSafely !== testCase.canMarkSafely) {

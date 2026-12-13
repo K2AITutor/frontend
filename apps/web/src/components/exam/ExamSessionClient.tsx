@@ -1,5 +1,6 @@
 "use client";
 
+import type { AnswerMetadata } from "@aitutor/shared";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -16,8 +17,8 @@ import {
 } from "@/lib/mathAnswerInput";
 
 type MarkingResult = {
-  correct?: boolean;
-  isCorrect?: boolean;
+  correct?: boolean | null;
+  isCorrect?: boolean | null;
   markingConfidence?: MarkingConfidenceStatus | null;
   correctAnswer?: string | null;
   score?: number | null;
@@ -104,6 +105,7 @@ type ExamQuestionLike = {
   questionText: string;
   questionType?: string | null;
   answerType?: string;
+  answerMetadata?: AnswerMetadata | null;
   marks?: number;
   skillCode?: string | null;
   topicCode?: string | null;
@@ -143,6 +145,11 @@ const ANSWER_INPUT_COPY: Record<AnswerInputKind, AnswerInputCopy> = {
     placeholder: "Type naturally, e.g. 3/2, sqrt(2), pi/4",
     helper: "Type your answer naturally. Exact values such as fractions, square roots, and pi are accepted.",
     examples: ["3/2", "sqrt(2)", "pi/4"],
+  },
+  equation: {
+    placeholder: "Enter both sides of the equation",
+    helper: "Use an equals sign and match the variable case in the question.",
+    examples: ["y=2x+1", "2x+1=y"],
   },
   expression: {
     placeholder: "Type naturally, e.g. 2x cos(x) - x^2 sin(x)",
@@ -827,7 +834,8 @@ export default function ExamSessionClient(props: {
 
   const isFlagged = Boolean(question && flagged[String(question.id)]);
   const answerType = isMultipleChoice ? "MULTIPLE_CHOICE" : String(question?.answerType ?? "").toUpperCase();
-  const answerKind = classifyAnswerInputKind(answerType);
+  const answerMetadata = isMultipleChoice ? null : question?.answerMetadata;
+  const answerKind = answerMetadata?.kind ?? classifyAnswerInputKind(answerType);
   const needsWorkingInput =
     question?.isMarkable === false ||
     answerKind === "working";
@@ -835,8 +843,8 @@ export default function ExamSessionClient(props: {
   const answerInputCopy = ANSWER_INPUT_COPY[answerKind];
   const answerPlaceholder = answerInputCopy.placeholder;
   const interpretedAnswer = useMemo(
-    () => normalizeAnswerInput(answer, answerType),
-    [answer, answerType]
+    () => normalizeAnswerInput(answer, answerType, answerMetadata),
+    [answer, answerType, answerMetadata]
   );
   const renderedInterpretedAnswer = useMemo(
     () => calculatorTextToLatex(interpretedAnswer.displayAnswer),
@@ -1163,7 +1171,9 @@ export default function ExamSessionClient(props: {
         examKey,
         questionId,
         questionNumber,
-        correct: result.correct ?? result.isCorrect ?? false,
+        correct: result.correct === null ? null : (result.correct ?? result.isCorrect ?? false),
+        answerMetadata: result.input?.answerMetadata,
+        parsedKind: result.input?.parsedKind,
         score: result.score,
         maxScore: result.maxScore ?? marks,
         errorTags: result.errorTags ?? [],

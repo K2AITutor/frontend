@@ -86,7 +86,7 @@ export default function Exam1ReviewPage() {
                     <CardContent className="p-5">
                         <div className="text-muted-foreground text-sm">Score</div>
                         <div className="text-2xl font-semibold">
-                            {summary.score} / {summary.maxScore}
+                            {summary.pending ? "Pending" : `${summary.score} / ${summary.maxScore}`}
                         </div>
                     </CardContent>
                 </Card>
@@ -182,12 +182,12 @@ export default function Exam1ReviewPage() {
                                     <div className="font-semibold">
                                         Q{a.questionNumber ?? a.questionId}
                                     </div>
-                                    <div className={a.correct ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
-                                        {a.correct ? "Correct" : "Incorrect"}
+                                    <div className={a.correct === null ? "text-muted-foreground" : a.correct ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
+                                        {a.correct === null ? "Pending" : a.correct ? "Correct" : "Incorrect"}
                                     </div>
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-1">
-                                    Score: {a.score ?? (a.correct ? a.maxScore ?? 1 : 0)} / {a.maxScore ?? 1}
+                                    Score: {a.correct === null ? "Pending" : `${a.score ?? (a.correct ? a.maxScore ?? 1 : 0)} / ${a.maxScore ?? 1}`}
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-1">
                                     Skill gaps: {(a.skillGaps ?? []).join(", ") || "—"}
