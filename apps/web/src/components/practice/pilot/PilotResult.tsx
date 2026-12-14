@@ -78,17 +78,29 @@ export function AggregateState({ aggregate }: { aggregate: Aggregate }) {
 
 type Reference = Result["parts"][number]["reviewReasons"][number]["evidence"][number];
 
+function evidenceLink(ref: Reference, result: Result, activeOnly = false) {
+  const index = result.parts.findIndex(part => part.pin.questionId === ref.pin.questionId && part.pin.partId === ref.pin.partId);
+  if (index < 0) return null;
+  const { working, final, withdrawnFinals } = result.parts[index].evidence;
+  const candidates = ref.field === "working" ? working.filter(block => !activeOnly || block.state === "active")
+    : ref.field === "active_final" ? [final] : activeOnly ? [] : withdrawnFinals;
+  const block = candidates.find(item => item?.id === ref.evidenceId);
+  if (!block) return null;
+  const bytes = new TextEncoder().encode(block.raw);
+  if (!Number.isSafeInteger(ref.startByte) || !Number.isSafeInteger(ref.endByte) ||
+      ref.startByte < 0 || ref.startByte >= ref.endByte || ref.endByte > bytes.length) return null;
+  try {
+    const snippet = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.slice(ref.startByte, ref.endByte));
+    return { href: "#" + encodeURIComponent(`part-${index}-evidence-${block.id}`), snippet };
+  } catch {
+    return null;
+  }
+}
+
 function EvidenceLinks({ evidence, result }: { evidence: Reference[]; result: Result }) {
   const links = evidence.flatMap(ref => {
-    const index = result.parts.findIndex(part => part.pin.questionId === ref.pin.questionId && part.pin.partId === ref.pin.partId);
-    if (index < 0) return [];
-    const { working, final, withdrawnFinals } = result.parts[index].evidence;
-    const candidates = ref.field === "working" ? working : ref.field === "withdrawn_final" ? withdrawnFinals : [final];
-    const block = candidates.find(item => item?.id === ref.evidenceId);
-    if (!block) return [];
-    const bytes = new TextEncoder().encode(block.raw);
-    const snippet = new TextDecoder().decode(bytes.slice(ref.startByte, ref.endByte));
-    return [{ href: "#" + encodeURIComponent(`part-${index}-evidence-${block.id}`), snippet }];
+    const link = evidenceLink(ref, result);
+    return link ? [link] : [];
   });
   if (!links.length) return null;
   return (
@@ -131,9 +143,19 @@ export function PilotResult({ initial }: { initial: Result }) {
       </section>
       {result.parts.map((part, index) => {
         const { evidence, attemptDisposition } = part;
+        const { feedback } = part;
         const criterionFeedback = part.ledger.flatMap(row => {
-          const explanation = criterionReasonLabels.get(row.reason);
-          return row.outcome === "not_earned" && explanation ? [{ ...row, explanation }] : [];
+          const fallback = criterionReasonLabels.get(row.reason);
+          if (row.outcome !== "not_earned" || !fallback) return [];
+          const diagnostic = part.state === "scored" && feedback?.revision === "i01-post-submission-feedback/v0.2" &&
+            feedback.resultRevisionId === result.resultRevisionId && feedback.criterionId === row.criterionId &&
+            feedback.reason === row.reason && feedback.evidence.pin.questionId === part.pin.questionId &&
+            feedback.evidence.pin.partId === part.pin.partId && evidenceLink(feedback.evidence, result, true) ? feedback : null;
+          const citations = [...row.evidence];
+          if (diagnostic && !citations.some(ref => ref.evidenceId === diagnostic.evidence.evidenceId &&
+              ref.field === diagnostic.evidence.field && ref.startByte === diagnostic.evidence.startByte &&
+              ref.endByte === diagnostic.evidence.endByte)) citations.push(diagnostic.evidence);
+          return [{ ...row, explanation: diagnostic?.explanation ?? fallback, evidence: citations }];
         });
         const blocks = [
           ...evidence.working.map((block, i) => ({ ...block, title: `Working ${i + 1}${block.state === "withdrawn" ? " · withdrawn" : ""}` })),

@@ -45,6 +45,7 @@ type EvidenceRef = {
 
 export type Result = {
   receipt: Receipt;
+  resultRevisionId: string | null;
   aggregate: Aggregate;
   resultRevision: number;
   parts: {
@@ -56,6 +57,14 @@ export type Result = {
     confirmedMarks: number | null;
     finalizedScore: number | null;
     reviewReasons: { reason: string; evidence: EvidenceRef[] }[];
+    feedback?: {
+      revision: string;
+      resultRevisionId: string;
+      criterionId: string;
+      reason: string;
+      explanation: string;
+      evidence: EvidenceRef;
+    };
     ledger: {
       criterionId: string;
       creditId: string;
