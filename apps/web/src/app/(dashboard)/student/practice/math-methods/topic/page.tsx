@@ -14,6 +14,8 @@ import {
 import { fetchTopicCatalogue } from '@/lib/api/topics';
 import { PracticeQuestion } from '@/types/question';
 import { releaseFeatureFlags } from '@/lib/featureFlags';
+import { pilotEnabled, pilotRequest } from '@/lib/practice-pilot/server';
+import { pilotPath } from '@/lib/practice-pilot/types';
 
 export default async function StudentMathMethodsTopicPracticePage({
     searchParams,
@@ -33,6 +35,7 @@ export default async function StudentMathMethodsTopicPracticePage({
         redirect('/student/practice');
     }
 
+    const hasPilotAccess = pilotEnabled() && (await pilotRequest('inventory')).ok;
     const catalogue = await fetchTopicCatalogue(subject);
     const topicCountsDto = await fetchTopicCounts(subject);
     const topicProgress: TopicProgressRow[] = await fetchTopicProgress(subject, currentUserId);
@@ -152,6 +155,8 @@ export default async function StudentMathMethodsTopicPracticePage({
                     </div>
                 </CardContent>
             </Card>
+
+            {hasPilotAccess && <Link href={pilotPath} className="inline-block font-medium underline">Open the internal practice pilot</Link>}
 
             <PracticeClient
                 subject={subject}
