@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/dashboard/ui/button";
@@ -23,6 +24,7 @@ import {
 import {
   Sheet,
   SheetContent,
+  SheetTitle,
   SheetTrigger,
 } from "@/components/dashboard/ui/sheet";
 import { DashboardSidebar } from "./DashboardSidebar";
@@ -67,7 +69,10 @@ function getInitials(value: string): string {
 export function DashboardHeader({ role }: DashboardHeaderProps) {
   const { data: session } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navigatedFromMenu = useRef(false);
+  const pathname = usePathname();
   const { theme, setTheme } = useTheme();
+  const student = role === "student";
 
   const displayName = session?.user?.name || session?.user?.email || "Student";
 
@@ -80,13 +85,26 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
       {/* Mobile Menu */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="md:hidden">
+          <Button variant="ghost" size="icon" className="h-11 w-11 md:hidden">
             <Menu className="h-5 w-5" />
-            <span className="sr-only">Toggle menu</span>
+            <span className="sr-only">{student ? "Open student menu" : "Toggle menu"}</span>
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="p-0 w-[240px]">
-          <DashboardSidebar role={role} />
+        <SheetContent
+          side="left"
+          className="w-[240px] max-w-full p-0 [&>button]:flex [&>button]:size-11 [&>button]:items-center [&>button]:justify-center [&>button]:right-1 [&>button]:top-2"
+          data-student-dashboard={student || undefined}
+          aria-describedby={undefined}
+          onCloseAutoFocus={event => {
+            if (navigatedFromMenu.current) event.preventDefault();
+            navigatedFromMenu.current = false;
+          }}
+        >
+          <SheetTitle className="sr-only">{student ? "Student menu" : "Dashboard menu"}</SheetTitle>
+          <DashboardSidebar role={role} onNavigate={href => {
+            navigatedFromMenu.current = student && href !== pathname;
+            setMobileOpen(false);
+          }} />
         </SheetContent>
       </Sheet>
 
@@ -104,7 +122,7 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
         {/* User Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-10 w-10 rounded-full">
+            <Button variant="ghost" className="relative h-11 w-11 rounded-full" aria-label="Account menu">
               <Avatar className="h-9 w-9">
                 <AvatarImage
                   src={(session?.user as any)?.image || undefined}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PilotHistory } from "@/components/practice/pilot/PilotHistory";
 import { SubmissionsListClient } from "./SubmissionsListClient";
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function StudentSubmissionsPage() {
         <h1 className="text-2xl font-bold tracking-tight">Submission History</h1>
         <p className="text-muted-foreground">Submission history — review your past practice submissions and scores.</p>
       </div>
+      <PilotHistory />
       <SubmissionsListClient />
     </div>
   );

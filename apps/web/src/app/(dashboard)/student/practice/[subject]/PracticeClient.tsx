@@ -2,7 +2,7 @@
 
 import { TopicProgressRow } from '@/lib/apiClient';
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
     aiExplain,
     aiHint,
@@ -106,6 +106,7 @@ function getQuestionId(question: PracticeQuestion | null | undefined): string {
 
 export default function PracticeClient({
     initialQuestions,
+    initialLoadFailed = false,
     subject,
     examKey,
     currentUserId,
@@ -118,6 +119,7 @@ export default function PracticeClient({
     sessionHrefBase = '/student/practice/math-methods/topic/session',
 }: {
     initialQuestions: PracticeQuestion[];
+    initialLoadFailed?: boolean;
     subject: string;
     examKey?: string;
     currentUserId?: number;
@@ -129,6 +131,8 @@ export default function PracticeClient({
     showSelector?: boolean;
     sessionHrefBase?: string;
 }) {
+    const filterId = useId();
+    const [topicLoadFailed, setTopicLoadFailed] = useState(initialLoadFailed);
     const [questions, setQuestions] = useState<PracticeQuestion[]>(initialQuestions ?? []);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [selectedTopicCode, setSelectedTopicCode] = useState(initialTopicCode);
@@ -483,6 +487,7 @@ export default function PracticeClient({
         opts?: { resetSeen?: boolean }
     ) => {
         setLoadingTopicQuestions(true);
+        setTopicLoadFailed(false);
         const requestId = ++topicLoadRequestRef.current;
 
         try {
@@ -528,6 +533,7 @@ export default function PracticeClient({
             }
         } catch (error) {
             if (requestId !== topicLoadRequestRef.current) return;
+            setTopicLoadFailed(true);
             console.error('Failed to load topic questions', error);
             setQuestions([]);
             setCurrentIndex(0);
@@ -885,14 +891,11 @@ export default function PracticeClient({
     }, [aiLearningEnabled, submissionResult]);
 
     return (
-        <div className={showSelector ? 'grid gap-6 xl:grid-cols-[460px_minmax(0,1fr)]' : 'space-y-6'}>
+        <div className={showSelector ? 'grid gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]' : 'space-y-6'}>
             {showSelector && (
             <aside className="space-y-5">
                 <section className="rounded-xl border border-border bg-muted/50 p-5 shadow">
-                    <div className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-                        Select practice topic
-                    </div>
-                    <h2 className="mt-2 text-2xl font-bold text-foreground">Choose your focus</h2>
+                    <h2 className="text-xl font-bold text-foreground">Choose a topic</h2>
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
                         Search within a study area, then start a focused practice set for one topic.
                     </p>
@@ -917,15 +920,16 @@ export default function PracticeClient({
                     </div>
 
                     <div className="mt-4">
-                        <label className="mb-2 block text-sm text-muted-foreground">Difficulty filter</label>
+                        <label htmlFor={`${filterId}-difficulty`} className="mb-2 block text-sm text-muted-foreground">Difficulty filter</label>
                         <select
+                            id={`${filterId}-difficulty`}
                             value={difficultyFilter}
                             onChange={(e) => {
                                 setUserAnswer('');
                                 resetSupportState();
                                 setDifficultyFilter(e.target.value as any);
                             }}
-                            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground"
+                            className="min-h-11 w-full rounded-xl border border-input bg-background px-3 py-2 text-base text-foreground"
                         >
                             <option value="all">All difficulties</option>
                             <option value="easy">Easy</option>
@@ -935,12 +939,14 @@ export default function PracticeClient({
                     </div>
 
                     <div className="mt-4">
-                        <label className="mb-2 block text-sm text-muted-foreground">Search topic</label>
+                        <label htmlFor={`${filterId}-search`} className="mb-2 block text-sm text-muted-foreground">Search topic</label>
                         <input
+                            id={`${filterId}-search`}
+                            type="search"
                             value={topicSearch}
                             onChange={(event) => setTopicSearch(event.target.value)}
                             placeholder="Search topic name or code"
-                            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring"
+                            className="min-h-11 w-full rounded-xl border border-input bg-background px-3 py-2 text-base text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring"
                         />
                     </div>
 
@@ -956,8 +962,9 @@ export default function PracticeClient({
                                 <button
                                     key={group.strandCode}
                                     type="button"
+                                    aria-pressed={isActive}
                                     onClick={() => setSelectedStrandCode(group.strandCode)}
-                                    className={`rounded-xl border px-3 py-3 text-left text-sm transition ${
+                                    className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm transition ${
                                         isActive
                                             ? 'border-primary bg-primary/10 text-foreground'
                                             : 'border-border bg-card text-muted-foreground hover:border-ring hover:bg-accent'
@@ -984,7 +991,12 @@ export default function PracticeClient({
                         </span>
                     </div>
 
-                    <div className="mt-4 max-h-[560px] space-y-2 overflow-y-auto pr-1">
+                    {isLandingMode && (
+                        <a href={`#${filterId}-selected-topic`} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline">
+                            Go to selected topic
+                        </a>
+                    )}
+                    <div className="mt-4 space-y-2">
                         {visibleTopics.length === 0 ? (
                             <div className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
                                 No topics match your search in this study area.
@@ -1005,15 +1017,16 @@ export default function PracticeClient({
                                         key={topic.topicCode}
                                         type="button"
                                         onClick={() => void startPractice(topic.topicCode)}
-                                        className={`block w-full rounded-xl border px-4 py-3 text-left transition ${
+                                        aria-pressed={isActive}
+                                        className={`block min-h-11 w-full rounded-xl border px-4 py-3 text-left transition ${
                                             isActive
                                                 ? 'border-primary bg-primary/10'
                                                 : 'border-border bg-card hover:border-ring hover:bg-accent'
                                         }`}
                                     >
-                                        <div className="flex items-start justify-between gap-3">
+                                        <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap">
                                             <div className="min-w-0">
-                                                <div className="truncate text-sm font-semibold text-foreground">
+                                                <div className="break-words text-sm font-semibold text-foreground">
                                                     {topic.name}
                                                 </div>
                                                 <div className="mt-1 text-xs text-muted-foreground">
@@ -1025,7 +1038,7 @@ export default function PracticeClient({
                                                 </div>
                                             </div>
 
-                                            <div className="flex shrink-0 flex-col items-end gap-2">
+                                            <div className="flex flex-wrap gap-2 sm:shrink-0 sm:flex-col sm:items-end">
                                                 <span
                                                     className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClasses(
                                                         meta.status
@@ -1054,7 +1067,7 @@ export default function PracticeClient({
                             <div className="text-sm font-medium text-primary">
                                 {selectedGroup?.strandName ?? 'Selected study area'}
                             </div>
-                            <h2 className="mt-1 text-2xl font-bold text-foreground">
+                            <h2 id={`${filterId}-selected-topic`} tabIndex={-1} className="mt-1 text-2xl font-bold text-foreground">
                                 {selectedTopic?.name ?? currentTopicName}
                             </h2>
                             <p className="mt-2 text-sm text-muted-foreground">
@@ -1090,7 +1103,7 @@ export default function PracticeClient({
                             </p>
                             <Link
                                 href={buildTopicSessionHref(selectedTopicCode)}
-                                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
                             >
                                 Start topic session
                             </Link>
@@ -1098,6 +1111,18 @@ export default function PracticeClient({
                     )}
                 </div>
 
+                {topicLoadFailed && (
+                    <div className="space-y-3 rounded-lg border bg-card p-4">
+                        <p role="alert">Questions for this topic could not be loaded.</p>
+                        <button
+                            type="button"
+                            className="min-h-11 rounded-md border px-4 text-sm font-medium"
+                            onClick={() => void loadQuestionsForTopic(selectedTopicCode, { resetSeen: true })}
+                        >
+                            Retry loading questions
+                        </button>
+                    </div>
+                )}
                 {isLandingMode ? (
                     <>
                         {recommendedTopic && (
@@ -1126,14 +1151,9 @@ export default function PracticeClient({
                             </div>
                         )}
 
-                        <div className="rounded-xl border border-border bg-card shadow">
-                            <div className="border-b border-border p-5">
-                                <h3 className="text-lg font-semibold text-foreground">Topic coverage</h3>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    Review available questions, attempts, and mastery before choosing a session.
-                                </p>
-                            </div>
-                            <div className="overflow-x-auto">
+                        <details className="min-w-0 rounded-xl border border-border bg-card shadow">
+                            <summary className="min-h-11 cursor-pointer p-4 font-semibold">Topic coverage</summary>
+                            <div className="overflow-x-auto border-t">
                                 <table className="w-full min-w-[760px] text-left text-sm">
                                     <thead className="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                                         <tr>
@@ -1166,7 +1186,7 @@ export default function PracticeClient({
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
+                        </details>
                     </>
                 ) : (
                     <>
@@ -1201,8 +1221,8 @@ export default function PracticeClient({
                 </div>
 
                 <div className="rounded-xl border border-border bg-card p-6 shadow backdrop-blur">
-                    {loadingTopicQuestions ? (
-                        <div className="rounded-lg border border-border bg-muted/50 p-8 text-center">
+                    {topicLoadFailed ? null : loadingTopicQuestions ? (
+                        <div role="status" className="rounded-lg border border-border bg-muted/50 p-8 text-center">
                             <div className="text-lg font-semibold text-foreground">Loading questions...</div>
                             <div className="mt-2 text-sm text-muted-foreground">
                                 Preparing your practice set for this topic.
@@ -1222,14 +1242,14 @@ export default function PracticeClient({
                                 <button
                                     type="button"
                                     onClick={() => void loadQuestionsForTopic(selectedTopicCode, { resetSeen: true })}
-                                    className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                                    className="min-h-11 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
                                 >
                                     Retry loading
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setDifficultyFilter('all')}
-                                    className="rounded-xl border border-border bg-muted/50 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-accent"
+                                    className="min-h-11 rounded-xl border border-border bg-muted/50 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-accent"
                                 >
                                     Reset difficulty filter
                                 </button>
@@ -1476,7 +1496,7 @@ export default function PracticeClient({
                                                     <button
                                                         type="button"
                                                         onClick={handleRetry}
-                                                        className="rounded-xl border border-border bg-muted/50 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-accent"
+                                                        className="min-h-11 rounded-xl border border-border bg-muted/50 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-accent"
                                                     >
                                                         Retry this question
                                                     </button>
@@ -1485,7 +1505,7 @@ export default function PracticeClient({
                                                 <button
                                                     type="button"
                                                     onClick={moveNext}
-                                                    className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                                                    className="min-h-11 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
                                                 >
                                                     Next Question
                                                 </button>

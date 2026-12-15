@@ -13,12 +13,14 @@ import {
 } from '@/lib/apiClient';
 import { fetchTopicCatalogue } from '@/lib/api/topics';
 import { PracticeQuestion } from '@/types/question';
+import { releaseFeatureFlags } from '@/lib/featureFlags';
 
 export default async function StudentMathMethodsTopicPracticeSessionPage({
     searchParams,
 }: {
-    searchParams?: { topicCode?: string };
+    searchParams: Promise<{ topicCode?: string | string[] }>;
 }) {
+    const { topicCode } = await searchParams;
     const subject = 'MATH_METHODS';
 
     const session = await getServerSession(authOptions);
@@ -27,35 +29,39 @@ export default async function StudentMathMethodsTopicPracticeSessionPage({
         redirect('/auth/login?callbackUrl=/student/practice/math-methods/topic/session');
     }
 
+    if (!releaseFeatureFlags.subjectMathMethodsEnabled || !releaseFeatureFlags.mathMethodsTopicPracticeEnabled) {
+        redirect('/student/practice');
+    }
+
     const catalogue = await fetchTopicCatalogue(subject);
     const topicCountsDto = await fetchTopicCounts(subject);
     const topicProgress: TopicProgressRow[] = await fetchTopicProgress(subject, currentUserId);
 
     const firstTopic = catalogue.groups.flatMap((group) => group.topics)[0];
     const initialTopicCode =
-        searchParams?.topicCode || firstTopic?.topicCode || 'MM_FUNC_BASICS';
+        (typeof topicCode === 'string' && topicCode) || firstTopic?.topicCode || 'MM_FUNC_BASICS';
 
     let initialQuestions: PracticeQuestion[] = [];
+    let initialLoadFailed = false;
     try {
         initialQuestions = await fetchPracticeQuestions(subject, initialTopicCode);
     } catch {
-        initialQuestions = [];
+        initialLoadFailed = true;
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
             <Card>
-                <CardContent className="p-6">
+                <CardContent className="p-4 sm:p-6">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                         <div>
                             <p className="text-sm font-medium text-primary">VCE Mathematical Methods</p>
                             <h1 className="mt-2 text-2xl font-bold tracking-tight">Topic practice session</h1>
                             <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
-                                Work through questions for the selected topic. Use hints and explanations in
-                                practice mode, then return to the topic selector when you want a different focus.
+                                Work through questions for the selected topic.
                             </p>
                         </div>
-                        <Button asChild variant="outline">
+                        <Button asChild variant="outline" className="min-h-11">
                             <Link href={`/student/practice/math-methods/topic?topicCode=${encodeURIComponent(initialTopicCode)}`}>
                                 Back to topic selector
                             </Link>
@@ -68,6 +74,7 @@ export default async function StudentMathMethodsTopicPracticeSessionPage({
                 subject={subject}
                 currentUserId={currentUserId}
                 initialQuestions={initialQuestions}
+                initialLoadFailed={initialLoadFailed}
                 initialTopicCode={initialTopicCode}
                 topicCounts={topicCountsDto.counts}
                 topicGroups={catalogue.groups}

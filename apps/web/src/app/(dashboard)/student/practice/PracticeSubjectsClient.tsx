@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -29,7 +28,6 @@ import {
   CardFooter,
 } from "@/components/dashboard/ui/card";
 import { Skeleton } from "@/components/dashboard/ui/skeleton";
-import { toast } from "@/components/dashboard/ui/sonner";
 import {
   usePracticeSubjects,
   type PracticeSubjectPersonalized,
@@ -66,12 +64,12 @@ function SubjectCard({ subject }: { subject: PracticeSubjectPersonalized }) {
 
   return (
     <Card
-      className={`relative flex flex-col ${!isActive ? "opacity-60" : ""} ${
+      className={`flex min-w-0 flex-col ${!isActive ? "opacity-60" : ""} ${
         subject.recommended ? "ring-2 ring-primary" : ""
       }`}
     >
       {subject.recommended && (
-        <Badge className="absolute right-3 top-3 gap-1">
+        <Badge className="mx-6 mt-4 w-fit gap-1">
           <Sparkles className="h-3 w-3" />
           Recommended
         </Badge>
@@ -133,15 +131,15 @@ function SubjectCard({ subject }: { subject: PracticeSubjectPersonalized }) {
 
       <CardFooter>
         {isActive ? (
-          <Button asChild className="w-full">
-            <Link href={`/student/practice/${subject.slug}`}>
+          <Button asChild className="min-h-11 w-full">
+            <Link href={`/student/practice/${subject.slug}`} aria-label={`Start ${subject.name} practice`}>
               <BookOpen className="mr-2 h-4 w-4" />
               Start Practice
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>
         ) : (
-          <Button variant="outline" disabled className="w-full">
+          <Button variant="outline" disabled className="min-h-11 w-full">
             Coming Soon
           </Button>
         )}
@@ -173,22 +171,11 @@ function SubjectCardSkeleton() {
 }
 
 export default function PracticeSubjectsClient() {
-  const { data, isLoading, isError, error, refetch, isFetching } =
-    usePracticeSubjects();
-
-  useEffect(() => {
-    if (isError) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Could not load the list of practice subjects"
-      );
-    }
-  }, [isError, error]);
+  const { data, isLoading, isError, refetch, isFetching } = usePracticeSubjects();
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
           <SubjectCardSkeleton key={i} />
         ))}
@@ -198,11 +185,11 @@ export default function PracticeSubjectsClient() {
 
   if (isError) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-dashed py-12 text-center">
-        <p className="text-sm text-muted-foreground">
+      <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-dashed px-4 py-10 text-center">
+        <p role="alert" className="text-sm text-muted-foreground">
           Could not load the list of practice subjects.
         </p>
-        <Button onClick={() => refetch()} disabled={isFetching}>
+        <Button className="min-h-11" onClick={() => refetch()} disabled={isFetching}>
           {isFetching ? "Reloading..." : "Retry"}
         </Button>
       </div>
@@ -222,7 +209,7 @@ export default function PracticeSubjectsClient() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {subjects.map((subject) => (
         <SubjectCard key={subject.code} subject={subject} />
       ))}

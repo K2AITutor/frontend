@@ -5,7 +5,9 @@
       "review/wp05-t01-equation-metadata": false,
       "wp05/vce-75-typed-collections": false,
       "review/wp05-t03-answer-metadata": false,
-      "review/wp05-combined-qa": false
+      "review/wp05-combined-qa": false,
+      "review/wp06-learner-presentation": false,
+      "review/wp07-student-experience": false
     }
   },
   "framework": "nextjs",

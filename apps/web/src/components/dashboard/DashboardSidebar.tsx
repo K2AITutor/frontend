@@ -59,6 +59,7 @@ interface DashboardSidebarProps {
   role: UserRole;
   collapsed?: boolean;
   onToggle?: () => void;
+  onNavigate?: (href: string) => void;
 }
 
 const studentNavItems: NavItem[] = [
@@ -73,7 +74,7 @@ const studentNavItems: NavItem[] = [
     icon: <Sparkles className="h-5 w-5" />,
   },
   {
-    title: "History",
+    title: "My submissions",
     href: "/student/submissions",
     icon: <History className="h-5 w-5" />,
   },
@@ -294,8 +295,10 @@ const roleLabels: Record<UserRole, string> = {
 export function DashboardSidebar({
   role,
   collapsed = false,
+  onNavigate,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
+  const studentNavTarget = role === "student" ? "min-h-11" : undefined;
   const navItems = navItemsByRole[role];
   const navGroups: NavGroup[] =
     role === "admin" ? adminNavGroups : [{ title: "", items: navItems }];
@@ -388,7 +391,7 @@ export function DashboardSidebar({
         )}
       >
         <div className="flex h-16 items-center border-b px-4">
-          <Link href={`/${role}`} className="flex items-center gap-3">
+          <Link href={`/${role}`} onNavigate={() => onNavigate?.(`/${role}`)} className="flex min-h-11 items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
               <span className="text-lg font-bold text-primary-foreground">
                 K
@@ -406,7 +409,7 @@ export function DashboardSidebar({
         </div>
 
         <ScrollArea className="flex-1 px-3 py-4">
-          <nav className="flex flex-col gap-4">
+          <nav aria-label={role === "student" ? "Student navigation" : undefined} className="flex flex-col gap-4">
             {navGroups.map((group, groupIndex) => (
               <div
                 key={group.title || `nav-group-${groupIndex}`}
@@ -442,45 +445,39 @@ export function DashboardSidebar({
                   : []
                 ).map((item) => {
                   const active = isActive(item.href);
-                  return collapsed ? (
-                    <Tooltip key={item.href}>
-                      <TooltipTrigger asChild>
-                        <Link href={item.href}>
-                          <Button
-                            variant={active ? "secondary" : "ghost"}
-                            size="icon"
-                            className={cn(
-                              "h-10 w-10",
-                              active &&
-                                "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-                            )}
-                          >
-                            {item.icon}
-                          </Button>
-                        </Link>
-                      </TooltipTrigger>
-                      <TooltipContent side="right">{item.title}</TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Link key={item.href} href={item.href}>
-                      <Button
-                        variant={active ? "secondary" : "ghost"}
-                        className={cn(
-                          "w-full justify-start gap-3",
-                          active &&
-                            "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-                        )}
+                  const link = (
+                    <Button
+                      asChild
+                      variant={active ? "secondary" : "ghost"}
+                      size={collapsed ? "icon" : "default"}
+                      className={cn(
+                        collapsed ? "h-10 w-10" : "w-full justify-start gap-3",
+                        studentNavTarget,
+                        active && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+                      )}
+                    >
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={collapsed ? item.title : undefined}
+                        onNavigate={() => onNavigate?.(item.href)}
                       >
                         {item.icon}
-                        <span>{item.title}</span>
-                        {item.badge && (
+                        {!collapsed && <span>{item.title}</span>}
+                        {!collapsed && item.badge && (
                           <span className="ml-auto flex h-5 w-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">
                             {item.badge}
                           </span>
                         )}
-                      </Button>
-                    </Link>
+                      </Link>
+                    </Button>
                   );
+                  return collapsed ? (
+                    <Tooltip key={item.href}>
+                      <TooltipTrigger asChild>{link}</TooltipTrigger>
+                      <TooltipContent side="right">{item.title}</TooltipContent>
+                    </Tooltip>
+                  ) : <React.Fragment key={item.href}>{link}</React.Fragment>;
                 })}
               </div>
             ))}
@@ -491,44 +488,34 @@ export function DashboardSidebar({
           {bottomNavItems.map((item) => {
             const active = isActive(item.href);
 
-            if (collapsed) {
-              return (
-                <Tooltip key={item.href}>
-                  <TooltipTrigger asChild>
-                    <Link href={item.href}>
-                      <Button
-                        variant={active ? "secondary" : "ghost"}
-                        size="icon"
-                        className={cn(
-                          "h-10 w-10",
-                          active &&
-                            "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-                        )}
-                      >
-                        {item.icon}
-                      </Button>
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{item.title}</TooltipContent>
-                </Tooltip>
-              );
-            }
-
-            return (
-              <Link key={item.href} href={item.href}>
-                <Button
-                  variant={active ? "secondary" : "ghost"}
-                  className={cn(
-                    "w-full justify-start gap-3",
-                    active &&
-                      "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-                  )}
+            const link = (
+              <Button
+                asChild
+                variant={active ? "secondary" : "ghost"}
+                size={collapsed ? "icon" : "default"}
+                className={cn(
+                  collapsed ? "h-10 w-10" : "w-full justify-start gap-3",
+                  studentNavTarget,
+                  active && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+                )}
+              >
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={collapsed ? item.title : undefined}
+                  onNavigate={() => onNavigate?.(item.href)}
                 >
                   {item.icon}
-                  <span>{item.title}</span>
-                </Button>
-              </Link>
+                  {!collapsed && <span>{item.title}</span>}
+                </Link>
+              </Button>
             );
+            return collapsed ? (
+              <Tooltip key={item.href}>
+                <TooltipTrigger asChild>{link}</TooltipTrigger>
+                <TooltipContent side="right">{item.title}</TooltipContent>
+              </Tooltip>
+            ) : <React.Fragment key={item.href}>{link}</React.Fragment>;
           })}
 
           {collapsed ? (
