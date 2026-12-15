@@ -28,6 +28,16 @@ const criterionReasonLabels = new Map([
   ["wrong_final", "The submitted final answer is incorrect."],
 ]);
 
+const stationarityFeedback = new Map([
+  ["stationary_locations", "Your working identifies −1 and 2, the two values where the given first derivative is zero."],
+  ["concavity_changes", "At −1, the first derivative is zero and your working shows the concavity changes from up to down."],
+  ["local_minimum_test", "At 2, the first derivative is zero and your positive second-derivative test justifies a local minimum."],
+  ["stationary_locations_unproved", "Identify both values of x where the given first derivative is zero."],
+  ["concavity_change_unproved", "Show that the concavity changes from up to down through −1."],
+  ["minimum_test_unproved", "Evaluate the second derivative at 2 and use its positive value to justify a local minimum."],
+  ["prerequisite_unmet", "Establish that the first derivative is zero at this point before applying the classification test."],
+]);
+
 const reasonLabels: Record<string, string> = {
   conflicting_working: "The working contains conflicting approaches or values.",
   conflicting_classification: "The classifications shown in the working conflict.",
@@ -41,6 +51,7 @@ const reasonLabels: Record<string, string> = {
   dependent_event_unresolved: "The event calculation depends on evidence still under review.",
   final_selection_unresolved: "The intended final answer could not be determined.",
   prior_parameter_conflict: "The working conflicts with the parameter from the previous part.",
+  stationarity_context_unverified: "The displayed derivative for this response could not be verified.",
   stationarity_unclear: "The stationarity argument needs review.",
   uncovered_final: "The final answer form requires review.",
   missing_final_value: "The final answer needs clarification.",
@@ -79,7 +90,12 @@ export function AggregateState({ aggregate }: { aggregate: Aggregate }) {
 type Reference = Result["parts"][number]["reviewReasons"][number]["evidence"][number];
 
 function evidenceLink(ref: Reference, result: Result, activeOnly = false) {
-  const index = result.parts.findIndex(part => part.pin.questionId === ref.pin.questionId && part.pin.partId === ref.pin.partId);
+  if (ref.receiptId !== result.receipt.receiptId) return null;
+  const index = result.parts.findIndex(({ pin }) =>
+    pin.questionId === ref.pin.questionId && pin.partId === ref.pin.partId && pin.channel === ref.pin.channel &&
+    pin.releaseId === ref.pin.releaseId && pin.releaseDigest === ref.pin.releaseDigest &&
+    pin.questionRevisionId === ref.pin.questionRevisionId && pin.questionDigest === ref.pin.questionDigest &&
+    pin.rubricRevisionId === ref.pin.rubricRevisionId && pin.rubricDigest === ref.pin.rubricDigest);
   if (index < 0) return null;
   const { working, final, withdrawnFinals } = result.parts[index].evidence;
   const candidates = ref.field === "working" ? working.filter(block => !activeOnly || block.state === "active")
@@ -143,19 +159,63 @@ export function PilotResult({ initial }: { initial: Result }) {
       </section>
       {result.parts.map((part, index) => {
         const { evidence, attemptDisposition } = part;
-        const { feedback } = part;
+        const diagnostics = [...(part.feedback ? [part.feedback] : []), ...(part.criterionFeedback ?? [])];
+        const { pin } = part;
+        const contextualPart = pin.channel === "internal-synthetic-practice" && pin.questionId === "I03" &&
+          pin.partId === "b" && pin.questionRevisionId === "v0.1" &&
+          pin.questionDigest === "13136ba2d0d7b4cb63741a5e2d6e336437a866cd0dec78d5f3b694f77dedd397";
+        const reconciled = contextualPart && pin.releaseId === "wp01-v0.4.1-wp06.4" &&
+          pin.releaseDigest === "6168af05b7bd7d09edf316de8db0be6ec7b66df67a98c9b864806721b587fa8f" &&
+          pin.rubricRevisionId === "v0.4-wp06.4-context" &&
+          pin.rubricDigest === "a778c5c7790baf77d40f91fd4eb427551baa363d15bd0ae16f12ee241686d456";
+        const contextualStationarity = reconciled || (contextualPart && pin.releaseId === "wp01-v0.4.1-wp06.3" &&
+          pin.releaseDigest === "3c2aacccc33c0f63f9cf33440280132c9f5216baae08789a94c58341b9fed334" &&
+          pin.rubricRevisionId === "v0.4-wp06.3-context" &&
+          pin.rubricDigest === "40c2d3a60fc70a2f675c1a1e0f8df94376bd3ebc8ad85bc2d973e41bfbe6f3b9");
+        const rowFeedback = (row: typeof part.ledger[number]) => {
+          const feedback = diagnostics.find(item => item.criterionId === row.criterionId && item.reason === row.reason);
+          const semanticDiagnostic = reconciled && row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4" &&
+            feedback?.revision === "i03b-post-submission-feedback/v1.1.0" &&
+            (row.outcome === "pending_review" ? part.state === "pending" : part.state === "scored");
+          const confirmedCrossing = reconciled && part.state === "pending" && row.outcome === "earned" &&
+            row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4";
+          const existingDiagnostic = (part.state === "scored" || confirmedCrossing) &&
+            feedback?.revision === (contextualStationarity
+              ? "i03b-post-submission-feedback/v1.0.0" : "i01-post-submission-feedback/v0.2");
+          const revisionBound = feedback?.revision === "i03b-post-submission-feedback/v1.3.0" ||
+            feedback?.revision === "i03b-post-submission-feedback/v1.4.0" ||
+            feedback?.revision === "i03b-post-submission-feedback/v1.5.0" ||
+            feedback?.revision === "i03b-post-submission-feedback/v1.6.0" ||
+            ((feedback?.revision === "i03b-post-submission-feedback/v1.7.0" ||
+              feedback?.revision === "i03b-post-submission-feedback/v1.8.0") &&
+              row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4" && row.reason === "minimum_test_unproved");
+          const criterionDiagnostic = reconciled && (part.state === "scored" || part.state === "pending") &&
+            (revisionBound || row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4" &&
+              feedback?.revision === "i03b-post-submission-feedback/v1.2.0") &&
+            row.evidence.some(ref => ref.receiptId === feedback.evidence.receiptId &&
+              ref.responseDigest === feedback.evidence.responseDigest && ref.field === feedback.evidence.field &&
+              ref.evidenceId === feedback.evidence.evidenceId &&
+              ref.startByte === feedback.evidence.startByte && ref.endByte === feedback.evidence.endByte);
+          if (!feedback || (!semanticDiagnostic && !existingDiagnostic && !criterionDiagnostic) ||
+            feedback.resultRevisionId !== result.resultRevisionId || feedback.criterionId !== row.criterionId ||
+            feedback.reason !== row.reason || feedback.evidence.pin.questionId !== part.pin.questionId ||
+            feedback.evidence.pin.partId !== part.pin.partId || !evidenceLink(feedback.evidence, result, true)) return null;
+          return feedback;
+        };
         const criterionFeedback = part.ledger.flatMap(row => {
-          const fallback = criterionReasonLabels.get(row.reason);
+          const fallback = contextualStationarity ? stationarityFeedback.get(row.reason) : criterionReasonLabels.get(row.reason);
           if (row.outcome !== "not_earned" || !fallback) return [];
-          const diagnostic = part.state === "scored" && feedback?.revision === "i01-post-submission-feedback/v0.2" &&
-            feedback.resultRevisionId === result.resultRevisionId && feedback.criterionId === row.criterionId &&
-            feedback.reason === row.reason && feedback.evidence.pin.questionId === part.pin.questionId &&
-            feedback.evidence.pin.partId === part.pin.partId && evidenceLink(feedback.evidence, result, true) ? feedback : null;
+          const diagnostic = rowFeedback(row);
+          const explanation = reconciled && row.reason === "minimum_test_unproved"
+            ? "Show that the second derivative is positive at 2 or that the first derivative changes from negative to positive through 2."
+            : reconciled && row.reason === "concavity_change_unproved" && row.evidence.length === 0
+              ? "Show that the concavity changes through x = −1."
+              : fallback;
           const citations = [...row.evidence];
           if (diagnostic && !citations.some(ref => ref.evidenceId === diagnostic.evidence.evidenceId &&
               ref.field === diagnostic.evidence.field && ref.startByte === diagnostic.evidence.startByte &&
               ref.endByte === diagnostic.evidence.endByte)) citations.push(diagnostic.evidence);
-          return [{ ...row, explanation: diagnostic?.explanation ?? fallback, evidence: citations }];
+          return [{ ...row, explanation: diagnostic?.explanation ?? explanation, evidence: citations }];
         });
         const blocks = [
           ...evidence.working.map((block, i) => ({ ...block, title: `Working ${i + 1}${block.state === "withdrawn" ? " · withdrawn" : ""}` })),
@@ -174,18 +234,30 @@ export function PilotResult({ initial }: { initial: Result }) {
                 <dd>{dispositionLabels[attemptDisposition]}</dd>
               </dl>
             )}
-            {part.reviewReasons.map(({ reason, evidence }, reasonIndex) => (
-              <div key={reasonIndex} className="rounded-md bg-muted/40 p-3">
-                <p>{reasonLabel(reason)}</p>
-                <EvidenceLinks evidence={evidence} result={result} />
-              </div>
-            ))}
+            {part.reviewReasons.map(({ reason, evidence }, reasonIndex) => {
+              const diagnostic = part.ledger.filter(item => item.outcome === "pending_review" && item.reason === reason)
+                .map(rowFeedback).find(feedback => feedback && evidence.some(ref =>
+                  ref.evidenceId === feedback.evidence.evidenceId &&
+                  ref.startByte === feedback.evidence.startByte && ref.endByte === feedback.evidence.endByte));
+              return (
+                <div key={reasonIndex} className="rounded-md bg-muted/40 p-3">
+                  <p>{diagnostic?.explanation ?? reasonLabel(reason)}</p>
+                  <EvidenceLinks evidence={evidence} result={result} />
+                </div>
+              );
+            })}
             {part.ledger.some(row => row.outcome === "earned") && (
               <details>
                 <summary className="cursor-pointer font-medium">Mark evidence</summary>
                 <ul className="mt-2 space-y-2">
                   {part.ledger.filter(row => row.outcome === "earned").map(row => (
-                    <li key={row.criterionId}>Credit {row.creditId}<EvidenceLinks evidence={row.evidence} result={result} /></li>
+                    <li key={row.criterionId}>
+                      <span>Credit {row.creditId}</span>
+                      {contextualStationarity && row.evidence.length > 0 && stationarityFeedback.has(row.reason) &&
+                        <p>{(reconciled && row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4"
+                          ? rowFeedback(row)?.explanation : undefined) ?? stationarityFeedback.get(row.reason)}</p>}
+                      <EvidenceLinks evidence={row.evidence} result={result} />
+                    </li>
                   ))}
                 </ul>
               </details>
