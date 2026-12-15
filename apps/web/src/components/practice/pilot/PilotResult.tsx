@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/dashboard/ui/button";
-import { Aggregate, Result } from "@/lib/practice-pilot/types";
+import { EvidenceRef, Result } from "@/lib/practice-pilot/types";
 import { practiceRequest } from "@/lib/practice-pilot/client";
+import { evidenceFocus } from "./MathsEvidenceFields";
+import { AggregateState, confirmedCredit, ResultRevision } from "./PilotResultSummary";
 
 const stateLabels: Record<Result["parts"][number]["state"], string> = {
   scored: "Marking complete",
@@ -25,13 +27,14 @@ const dispositionLabels: Record<NonNullable<Result["parts"][number]["attemptDisp
 
 const criterionReasonLabels = new Map([
   ["exact_lobes_unproved", "The working needs to establish the exact area of each lobe."],
+  ["wholly_withdrawn", "The submitted response was withdrawn."],
   ["wrong_final", "The submitted final answer is incorrect."],
 ]);
 
 const stationarityFeedback = new Map([
   ["stationary_locations", "Your working identifies −1 and 2, the two values where the given first derivative is zero."],
   ["concavity_changes", "At −1, the first derivative is zero and your working shows the concavity changes from up to down."],
-  ["local_minimum_test", "At 2, the first derivative is zero and your positive second-derivative test justifies a local minimum."],
+  ["local_minimum_test", "Your working establishes a local minimum at 2."],
   ["stationary_locations_unproved", "Identify both values of x where the given first derivative is zero."],
   ["concavity_change_unproved", "Show that the concavity changes from up to down through −1."],
   ["minimum_test_unproved", "Evaluate the second derivative at 2 and use its positive value to justify a local minimum."],
@@ -68,38 +71,34 @@ function reasonLabel(reason: string) {
   return reasonLabels[reason] ?? `Review reason: ${reason.replaceAll("_", " ")}.`;
 }
 
-function confirmedCredit(marks: number) {
-  if (!marks) return "No marks confirmed yet";
-  return marks === 1 ? "1 mark confirmed" : `${marks} marks confirmed`;
+type EvidenceTarget = { id: string; start: number; end: number; snippet: string; label: string };
+
+function rawEvidenceHtml(raw: string) {
+  // Character references preserve CR through HTML parsing. Escape markup in the submitted text first.
+  return raw.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\r", "&#13;");
 }
 
-export function AggregateState({ aggregate }: { aggregate: Aggregate }) {
-  if (aggregate.finalizedScore !== null) return <p className="font-medium">{aggregate.finalizedScore} of {aggregate.maxMarks} marks</p>;
-  if (aggregate.state === "complete") return <p>No parts scored · {aggregate.maxMarks} marks available</p>;
-  return (
-    <div className="space-y-1">
-      <p className="font-medium">{aggregate.pendingCount ? "Marking incomplete" : "Awaiting assessment"}</p>
-      {aggregate.confirmedMarks !== null && <p>{confirmedCredit(aggregate.confirmedMarks)}</p>}
-      <p>{aggregate.maxMarks} marks available</p>
-      {aggregate.pendingCount > 0 && <p>Parts pending review: {aggregate.pendingCount}</p>}
-      {aggregate.missingCount > 0 && <p>Parts awaiting assessment: {aggregate.missingCount}</p>}
-    </div>
-  );
+function samePin(pin: EvidenceRef["pin"], other: EvidenceRef["pin"]) {
+  return pin.questionId === other.questionId && pin.partId === other.partId && pin.channel === other.channel &&
+    pin.releaseId === other.releaseId && pin.releaseDigest === other.releaseDigest &&
+    pin.questionRevisionId === other.questionRevisionId && pin.questionDigest === other.questionDigest &&
+    pin.rubricRevisionId === other.rubricRevisionId && pin.rubricDigest === other.rubricDigest;
 }
 
-type Reference = Result["parts"][number]["reviewReasons"][number]["evidence"][number];
+function sameRange(ref: EvidenceRef, other: EvidenceRef) {
+  return ref.receiptId === other.receiptId && ref.responseDigest === other.responseDigest &&
+    ref.field === other.field && ref.evidenceId === other.evidenceId &&
+    ref.startByte === other.startByte && ref.endByte === other.endByte && samePin(ref.pin, other.pin);
+}
 
-function evidenceLink(ref: Reference, result: Result, activeOnly = false) {
+function evidenceLink(ref: EvidenceRef, result: Result, activeOnly: boolean): EvidenceTarget | null {
   if (ref.receiptId !== result.receipt.receiptId) return null;
-  const index = result.parts.findIndex(({ pin }) =>
-    pin.questionId === ref.pin.questionId && pin.partId === ref.pin.partId && pin.channel === ref.pin.channel &&
-    pin.releaseId === ref.pin.releaseId && pin.releaseDigest === ref.pin.releaseDigest &&
-    pin.questionRevisionId === ref.pin.questionRevisionId && pin.questionDigest === ref.pin.questionDigest &&
-    pin.rubricRevisionId === ref.pin.rubricRevisionId && pin.rubricDigest === ref.pin.rubricDigest);
+  const index = result.parts.findIndex(({ pin }) => samePin(pin, ref.pin));
   if (index < 0) return null;
   const { working, final, withdrawnFinals } = result.parts[index].evidence;
   const candidates = ref.field === "working" ? working.filter(block => !activeOnly || block.state === "active")
-    : ref.field === "active_final" ? [final] : activeOnly ? [] : withdrawnFinals;
+    : ref.field === "active_final" ? [final]
+      : ref.field === "withdrawn_final" && !activeOnly ? withdrawnFinals : [];
   const block = candidates.find(item => item?.id === ref.evidenceId);
   if (!block) return null;
   const bytes = new TextEncoder().encode(block.raw);
@@ -107,22 +106,44 @@ function evidenceLink(ref: Reference, result: Result, activeOnly = false) {
       ref.startByte < 0 || ref.startByte >= ref.endByte || ref.endByte > bytes.length) return null;
   try {
     const snippet = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.slice(ref.startByte, ref.endByte));
-    return { href: "#" + encodeURIComponent(`part-${index}-evidence-${block.id}`), snippet };
+    const start = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, ref.startByte)).length;
+    const partId = result.parts[index].pin.partId;
+    const part = partId === "main" ? "Response" : `Part ${partId}`;
+    const workingIndex = working.findIndex(item => item.id === block.id);
+    const field = ref.field === "working"
+      ? `Working ${workingIndex + 1}${working[workingIndex].state === "withdrawn" ? " · withdrawn" : ""}`
+      : ref.field === "active_final" ? "Final answer" : "Final answer · withdrawn";
+    return { id: `part-${index}-evidence-${block.id}`, start, end: start + snippet.length, snippet, label: `${part} · ${field}` };
   } catch {
     return null;
   }
 }
 
-function EvidenceLinks({ evidence, result }: { evidence: Reference[]; result: Result }) {
+function EvidenceLinks({ evidence, result, select, activeOnly = false }: {
+  evidence: EvidenceRef[];
+  activeOnly?: boolean;
+  result: Result;
+  select: (target: EvidenceTarget) => void;
+}) {
   const links = evidence.flatMap(ref => {
-    const link = evidenceLink(ref, result);
+    const link = evidenceLink(ref, result, activeOnly);
     return link ? [link] : [];
   });
   if (!links.length) return null;
   return (
     <ul className="my-1 space-y-1">
-      {links.map(({ href, snippet }, index) => (
-        <li key={index}><a href={href} className="whitespace-pre-wrap break-words font-mono underline">{snippet}</a></li>
+      {links.map((target, index) => (
+        <li key={index}>
+          <a href={`#${encodeURIComponent(target.id)}`} aria-label={`${target.label} · ${target.snippet}`}
+            className={`whitespace-pre-wrap [overflow-wrap:anywhere] font-mono underline ${evidenceFocus}`}
+            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              select(target);
+            }}>
+            {target.snippet}
+          </a>
+        </li>
       ))}
     </ul>
   );
@@ -130,6 +151,15 @@ function EvidenceLinks({ evidence, result }: { evidence: Reference[]; result: Re
 
 export function PilotResult({ initial }: { initial: Result }) {
   const [result, setResult] = useState(initial);
+  const [selection, setSelection] = useState<EvidenceTarget | null>(null);
+  const selectedSpan = useRef<HTMLElement>(null);
+  const select = (target: EvidenceTarget) => setSelection({ ...target });
+
+  useLayoutEffect(() => {
+    if (!selection) return;
+    selectedSpan.current?.focus({ preventScroll: true });
+    selectedSpan.current?.scrollIntoView({ block: "nearest" });
+  }, [selection]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -138,7 +168,10 @@ export function PilotResult({ initial }: { initial: Result }) {
     setMessage("");
     try {
       const current = await practiceRequest<Result>(`submissions/${result.receipt.submissionId}/assessment`, {});
-      setResult(previous => current.resultRevision >= previous.resultRevision ? current : previous);
+      setSelection(null);
+      setResult(previous => current.receipt.submissionId === previous.receipt.submissionId &&
+        current.receipt.receiptId === previous.receipt.receiptId &&
+        current.resultRevision >= previous.resultRevision ? current : previous);
       if (!current.resultRevision) setMessage("Your response is saved. Assessment is still unavailable.");
     } catch {
       setMessage("Your response is saved. Assessment could not be checked.");
@@ -151,7 +184,10 @@ export function PilotResult({ initial }: { initial: Result }) {
     <div className="space-y-5">
       <section aria-label="Result summary" className="space-y-2 rounded-lg border bg-muted/30 p-5">
         <p>Response saved</p>
-        <AggregateState aggregate={result.aggregate} />
+        <div role="status">
+          <AggregateState aggregate={result.aggregate} />
+          <ResultRevision revision={result.resultRevision} />
+        </div>
         {result.resultRevision === 0 && <Button type="button" variant="outline" onClick={retry} disabled={busy}>
           {busy ? "Checking…" : "Retry assessment"}
         </Button>}
@@ -159,7 +195,7 @@ export function PilotResult({ initial }: { initial: Result }) {
       </section>
       {result.parts.map((part, index) => {
         const { evidence, attemptDisposition } = part;
-        const diagnostics = [...(part.feedback ? [part.feedback] : []), ...(part.criterionFeedback ?? [])];
+        const diagnostics = [...(part.criterionFeedback ?? []), ...(part.feedback ? [part.feedback] : [])];
         const { pin } = part;
         const contextualPart = pin.channel === "internal-synthetic-practice" && pin.questionId === "I03" &&
           pin.partId === "b" && pin.questionRevisionId === "v0.1" &&
@@ -172,8 +208,10 @@ export function PilotResult({ initial }: { initial: Result }) {
           pin.releaseDigest === "3c2aacccc33c0f63f9cf33440280132c9f5216baae08789a94c58341b9fed334" &&
           pin.rubricRevisionId === "v0.4-wp06.3-context" &&
           pin.rubricDigest === "40c2d3a60fc70a2f675c1a1e0f8df94376bd3ebc8ad85bc2d973e41bfbe6f3b9");
-        const rowFeedback = (row: typeof part.ledger[number]) => {
-          const feedback = diagnostics.find(item => item.criterionId === row.criterionId && item.reason === row.reason);
+        const rowFeedback = (row: typeof part.ledger[number]) => diagnostics.find(feedback => {
+          if (!result.resultRevisionId || feedback.resultRevisionId !== result.resultRevisionId ||
+            feedback.criterionId !== row.criterionId || feedback.reason !== row.reason ||
+            !samePin(pin, feedback.evidence.pin) || !evidenceLink(feedback.evidence, result, true)) return false;
           const semanticDiagnostic = reconciled && row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4" &&
             feedback?.revision === "i03b-post-submission-feedback/v1.1.0" &&
             (row.outcome === "pending_review" ? part.state === "pending" : part.state === "scored");
@@ -192,31 +230,26 @@ export function PilotResult({ initial }: { initial: Result }) {
           const criterionDiagnostic = reconciled && (part.state === "scored" || part.state === "pending") &&
             (revisionBound || row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4" &&
               feedback?.revision === "i03b-post-submission-feedback/v1.2.0") &&
-            row.evidence.some(ref => ref.receiptId === feedback.evidence.receiptId &&
-              ref.responseDigest === feedback.evidence.responseDigest && ref.field === feedback.evidence.field &&
-              ref.evidenceId === feedback.evidence.evidenceId &&
-              ref.startByte === feedback.evidence.startByte && ref.endByte === feedback.evidence.endByte);
-          if (!feedback || (!semanticDiagnostic && !existingDiagnostic && !criterionDiagnostic) ||
-            feedback.resultRevisionId !== result.resultRevisionId || feedback.criterionId !== row.criterionId ||
-            feedback.reason !== row.reason || feedback.evidence.pin.questionId !== part.pin.questionId ||
-            feedback.evidence.pin.partId !== part.pin.partId || !evidenceLink(feedback.evidence, result, true)) return null;
-          return feedback;
-        };
-        const criterionFeedback = part.ledger.flatMap(row => {
-          const fallback = contextualStationarity ? stationarityFeedback.get(row.reason) : criterionReasonLabels.get(row.reason);
-          if (row.outcome !== "not_earned" || !fallback) return [];
+            row.evidence.some(ref => sameRange(ref, feedback.evidence));
+          return semanticDiagnostic || existingDiagnostic || criterionDiagnostic;
+        });
+        const rows = part.ledger.map(row => {
           const diagnostic = rowFeedback(row);
+          const evidence = [...row.evidence];
+          if (diagnostic && !evidence.some(ref => sameRange(ref, diagnostic.evidence))) {
+            evidence.push(diagnostic.evidence);
+          }
+          const fallback = contextualStationarity ? stationarityFeedback.get(row.reason) : criterionReasonLabels.get(row.reason);
           const explanation = reconciled && row.reason === "minimum_test_unproved"
             ? "Show that the second derivative is positive at 2 or that the first derivative changes from negative to positive through 2."
             : reconciled && row.reason === "concavity_change_unproved" && row.evidence.length === 0
               ? "Show that the concavity changes through x = −1."
               : fallback;
-          const citations = [...row.evidence];
-          if (diagnostic && !citations.some(ref => ref.evidenceId === diagnostic.evidence.evidenceId &&
-              ref.field === diagnostic.evidence.field && ref.startByte === diagnostic.evidence.startByte &&
-              ref.endByte === diagnostic.evidence.endByte)) citations.push(diagnostic.evidence);
-          return [{ ...row, explanation: diagnostic?.explanation ?? explanation, evidence: citations }];
+          return { ...row, diagnostic, explanation: diagnostic?.explanation ?? explanation, evidence };
         });
+        const earned = rows.filter(row => row.outcome === "earned");
+        const unresolved = rows.filter(row => row.outcome !== "earned");
+        const reservations = part.pendingCredits ?? [];
         const blocks = [
           ...evidence.working.map((block, i) => ({ ...block, title: `Working ${i + 1}${block.state === "withdrawn" ? " · withdrawn" : ""}` })),
           ...(evidence.final ? [{ ...evidence.final, title: "Final answer" }] : []),
@@ -227,7 +260,10 @@ export function PilotResult({ initial }: { initial: Result }) {
             <h2 className="font-semibold">{part.pin.partId === "main" ? "Response" : `Part ${part.pin.partId}`}</h2>
             <p className="font-medium">{stateLabels[part.state]}</p>
             {part.finalizedScore !== null ? <p>{part.finalizedScore} of {part.maxMarks} marks</p> : <p>{part.maxMarks} marks available</p>}
-            {(part.state === "pending" || part.state === "unsupported") && <p>{confirmedCredit(part.confirmedMarks)}</p>}
+            {part.awardState === "pending_review" && part.confirmedMarks !== null &&
+              <p>{confirmedCredit(part.confirmedMarks)}</p>}
+            {part.awardState === "not_applicable" && <p>Mark award does not apply</p>}
+            {part.state === "withdrawn" && part.awardState === "finalized" && <p>Marking complete</p>}
             {attemptDisposition !== null && (
               <dl className="flex flex-wrap gap-x-2">
                 <dt className="font-medium">Attempt disposition</dt>
@@ -235,53 +271,82 @@ export function PilotResult({ initial }: { initial: Result }) {
               </dl>
             )}
             {part.reviewReasons.map(({ reason, evidence }, reasonIndex) => {
-              const diagnostic = part.ledger.filter(item => item.outcome === "pending_review" && item.reason === reason)
-                .map(rowFeedback).find(feedback => feedback && evidence.some(ref =>
-                  ref.evidenceId === feedback.evidence.evidenceId &&
-                  ref.startByte === feedback.evidence.startByte && ref.endByte === feedback.evidence.endByte));
+              const diagnostic = unresolved.find(row => row.outcome === "pending_review" && row.reason === reason &&
+                row.diagnostic && evidence.some(ref => sameRange(ref, row.diagnostic.evidence)))?.diagnostic;
               return (
                 <div key={reasonIndex} className="rounded-md bg-muted/40 p-3">
                   <p>{diagnostic?.explanation ?? reasonLabel(reason)}</p>
-                  <EvidenceLinks evidence={evidence} result={result} />
+                  <EvidenceLinks evidence={evidence} result={result} select={select} />
                 </div>
               );
             })}
-            {part.ledger.some(row => row.outcome === "earned") && (
+            {earned.length > 0 && (
               <details>
                 <summary className="cursor-pointer font-medium">Mark evidence</summary>
                 <ul className="mt-2 space-y-2">
-                  {part.ledger.filter(row => row.outcome === "earned").map(row => (
+                  {earned.map(row => (
                     <li key={row.criterionId}>
-                      <span>Credit {row.creditId}</span>
-                      {contextualStationarity && row.evidence.length > 0 && stationarityFeedback.has(row.reason) &&
-                        <p>{(reconciled && row.criterionId === "I03b.common.stationary-minimum.A2.wp06.4"
-                          ? rowFeedback(row)?.explanation : undefined) ?? stationarityFeedback.get(row.reason)}</p>}
-                      <EvidenceLinks evidence={row.evidence} result={result} />
+                      <p className="font-medium">Credit {row.creditId} · {row.marks} {row.marks === 1 ? "mark" : "marks"} earned</p>
+                      {row.basis === "follow_through" && <p>Follow-through credit using evidence from an earlier part.</p>}
+                      {row.explanation && <p>{row.explanation}</p>}
+                      <EvidenceLinks evidence={row.evidence} result={result} select={select} activeOnly />
                     </li>
                   ))}
                 </ul>
               </details>
             )}
-            {criterionFeedback.length > 0 && (
+            {(unresolved.length > 0 || reservations.length > 0) && (
               <div className="space-y-2">
                 <h3 className="font-medium">Criterion feedback</h3>
                 <ul className="space-y-2">
-                  {criterionFeedback.map(({ criterionId, creditId, explanation, evidence }) => (
-                    <li key={criterionId}>
-                      <p><span className="font-medium">Credit {creditId}.</span> {explanation}</p>
-                      <EvidenceLinks evidence={evidence} result={result} />
-                    </li>
-                  ))}
+                  {unresolved.map(row => {
+                    const pending = row.outcome === "pending_review";
+                    const coveredByReview = pending && part.reviewReasons.some(review => review.reason === row.reason &&
+                      row.evidence.every(ref => review.evidence.some(evidence => sameRange(ref, evidence))));
+                    return (
+                      <li key={row.criterionId} className="rounded-md border p-3">
+                        <p><span className="font-medium">Credit {row.creditId}.</span>
+                          {!coveredByReview && row.explanation && ` ${row.explanation}`}
+                        </p>
+                        <span className="text-sm text-muted-foreground">{pending ? "Pending review" : "Not earned"}</span>
+                        {!coveredByReview && <EvidenceLinks evidence={row.evidence} result={result} select={select} />}
+                      </li>
+                    );
+                  })}
+                  {reservations.map(credit => {
+                    const coveredByReview = part.reviewReasons.some(review => review.reason === credit.reason &&
+                      credit.evidence.every(ref => review.evidence.some(evidence => sameRange(ref, evidence))));
+                    return (
+                      <li key={credit.creditId} className="rounded-md border p-3">
+                        <p className="font-medium">Credit {credit.creditId} · Pending review</p>
+                        {!coveredByReview && <EvidenceLinks evidence={credit.evidence} result={result} select={select} />}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
-            {blocks.map(block => (
-              <div id={`part-${index}-evidence-${block.id}`} key={block.id} tabIndex={-1}
-                className="scroll-mt-4 rounded-md border p-3 focus:outline focus:outline-2">
-                <p className="mb-1 text-sm font-medium">{block.title}</p>
-                <pre className="whitespace-pre-wrap break-words text-sm">{block.raw}</pre>
-              </div>
-            ))}
+            {blocks.map(block => {
+              const id = `part-${index}-evidence-${block.id}`;
+              const selected = selection?.id === id ? selection : null;
+              return (
+                <div id={id} key={block.id} tabIndex={-1} aria-labelledby={`${id}-title`}
+                  className={`scroll-mt-4 rounded-md border p-3 ${evidenceFocus}`}>
+                  <p id={`${id}-title`} className="mb-1 text-sm font-medium">{block.title}</p>
+                  <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{selected ? <>
+                    {block.raw.slice(0, selected.start)}
+                    <mark ref={selectedSpan} role="group" aria-label={selected.label} tabIndex={-1}
+                      className="scroll-my-4 rounded-sm bg-amber-200 text-slate-950 outline-3 outline-offset-2 outline-ring">
+                      {selected.snippet}
+                    </mark>
+                    {block.raw.slice(selected.end)}
+                  </> : (
+                    // The span also prevents the HTML parser from removing a leading LF in the pre.
+                    <span dangerouslySetInnerHTML={{ __html: rawEvidenceHtml(block.raw) }} />
+                  )}</pre>
+                </div>
+              );
+            })}
           </section>
         );
       })}

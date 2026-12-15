@@ -247,7 +247,7 @@ export function SubmissionsListClient() {
             </div>
 
             <Select value={subject} onValueChange={setFilter(setSubject)}>
-              <SelectTrigger className="w-full bg-muted/50">
+              <SelectTrigger aria-label="Subject filter" className="w-full bg-muted/50">
                 <SelectValue placeholder="All subjects" />
               </SelectTrigger>
               <SelectContent>
@@ -261,7 +261,7 @@ export function SubmissionsListClient() {
             </Select>
 
             <Select value={status} onValueChange={setFilter(setStatus)}>
-              <SelectTrigger className="w-full bg-muted/50">
+              <SelectTrigger aria-label="Status filter" className="w-full bg-muted/50">
                 <SelectValue placeholder="All statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -274,7 +274,7 @@ export function SubmissionsListClient() {
             </Select>
 
             <Select value={score} onValueChange={setFilter(setScore)}>
-              <SelectTrigger className="w-full bg-muted/50">
+              <SelectTrigger aria-label="Score filter" className="w-full bg-muted/50">
                 <SelectValue placeholder="All scores" />
               </SelectTrigger>
               <SelectContent>
@@ -287,7 +287,7 @@ export function SubmissionsListClient() {
             </Select>
 
             <Select value={dateRange} onValueChange={setFilter(setDateRange)}>
-              <SelectTrigger className="w-full bg-muted/50">
+              <SelectTrigger aria-label="Date range filter" className="w-full bg-muted/50">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

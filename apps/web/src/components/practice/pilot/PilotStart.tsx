@@ -33,7 +33,7 @@ export function PilotStart({ choices }: { choices: Choice[] }) {
         {choices.map(choice => (
           <li key={choice.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
             <div><h2 className="font-semibold">{choice.title}</h2><p className="text-sm text-muted-foreground">{choice.maxMarks} marks available</p></div>
-            <Button type="button" disabled={Boolean(busy)} onClick={() => start(choice.id)}>
+            <Button className="min-h-11 max-w-full whitespace-normal" type="button" disabled={Boolean(busy)} onClick={() => start(choice.id)}>
               {busy === choice.id ? "Opening…" : `Start ${choice.title}`}
             </Button>
           </li>

@@ -44,7 +44,7 @@ export type SavedResult = {
   resultRevision: number;
 };
 
-type EvidenceRef = {
+export type EvidenceRef = {
   receiptId: string;
   responseDigest: string;
   pin: PracticePin;
@@ -63,6 +63,8 @@ type CriterionFeedback = {
   evidence: EvidenceRef;
 };
 
+type ReviewReason = { reason: string; evidence: EvidenceRef[] };
+
 export type Result = {
   receipt: Receipt;
   resultRevisionId: string | null;
@@ -74,17 +76,19 @@ export type Result = {
     maxMarks: number;
     state: "scored" | "withdrawn" | "pending" | "unsupported" | "no_attempt" | "no_genuine_attempt" | "blank" | "awaiting_assessment";
     attemptDisposition: "attempted" | "not_attempted" | "wholly_withdrawn" | "undetermined" | null;
+    awardState: "finalized" | "pending_review" | "not_applicable" | null;
     confirmedMarks: number | null;
     finalizedScore: number | null;
-    reviewReasons: { reason: string; evidence: EvidenceRef[] }[];
+    reviewReasons: ReviewReason[];
     feedback?: CriterionFeedback;
     criterionFeedback?: CriterionFeedback[];
-    ledger: {
+    pendingCredits: (ReviewReason & { creditId: string })[];
+    ledger: (ReviewReason & {
       criterionId: string;
       creditId: string;
       outcome: "earned" | "not_earned" | "pending_review";
-      reason: string;
-      evidence: EvidenceRef[];
-    }[];
+      marks: number;
+      basis: "ordinary" | "true_result" | "follow_through" | null;
+    })[];
   }[];
 };
